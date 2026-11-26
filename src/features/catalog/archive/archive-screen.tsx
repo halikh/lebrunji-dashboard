@@ -30,6 +30,7 @@ import { pickLocalized } from "@/i18n/db-text";
 import { t, type TranslationKey } from "@/i18n/translations";
 import { formatDate } from "@/lib/time";
 
+import { ShopAddress } from "../shops/shop-address";
 import { TagChip } from "../tags/tag-chip";
 import {
   useArchiveCounts,
@@ -221,6 +222,7 @@ export function ArchiveScreen() {
                   key={store.id}
                   leading={<Thumb src={store.imageUrl} size={40} />}
                   title={name}
+                  subtitle={<ShopAddress storeId={store.id} />}
                   detail={[
                     t("archive.inCategory", { name: category }),
                     t("archive.archivedOn", {
@@ -359,12 +361,17 @@ export function ArchiveScreen() {
                   key={bundle.id}
                   leading={<Thumb src={bundle.imageUrl} size={40} />}
                   title={name}
-                  detail={[
-                    t("archive.ofShop", { name: shop }),
-                    t("archive.archivedOn", {
-                      when: formatDate(bundle.archivedAt),
-                    }),
-                  ].join(", ")}
+                  subtitle={
+                    <span className="flex min-w-0 items-baseline gap-1.5">
+                      <span className="shrink-0 text-[12.5px] text-ink-3">
+                        {t("archive.ofShop", { name: shop })}
+                      </span>
+                      <ShopAddress storeId={bundle.storeId} />
+                    </span>
+                  }
+                  detail={t("archive.archivedOn", {
+                    when: formatDate(bundle.archivedAt),
+                  })}
                   action={
                     bundle.storeArchived ? (
                       <Tooltip
@@ -497,12 +504,15 @@ function Group({
 function Row({
   leading,
   title,
+  subtitle,
   detail,
   note,
   action,
 }: {
   leading?: ReactNode;
   title: ReactNode;
+  /** Under the title — a shop's address. */
+  subtitle?: ReactNode;
   detail: string;
   /** A sentence under the row on a phone, where a tooltip cannot be hovered. */
   note?: string;
@@ -516,6 +526,7 @@ function Row({
           <div className="truncate text-[14px] font-medium text-ink">
             {title}
           </div>
+          {subtitle}
           <p className="truncate text-[12.5px] text-ink-3">{detail}</p>
         </div>
         <div className="shrink-0">{action}</div>

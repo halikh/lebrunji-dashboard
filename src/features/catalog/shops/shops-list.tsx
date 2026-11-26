@@ -56,6 +56,7 @@ import { BranchLiveToggle, BranchStatusLine } from "./branch-status";
 import { useNow } from "./hours";
 import { nextChangeAt, shopChange, type NextChange } from "./next-change";
 import { StatusLine, useDescribeChange } from "./open-status";
+import { ShopAddress } from "./shop-address";
 import {
   NoPinWarning,
   NoWhatsappWarning,
@@ -518,6 +519,7 @@ function ShopRow({
               <Badge tone="neutral">{t("catalogue.inactive")}</Badge>
             )}
           </div>
+          <ShopAddress addresses={store.addresses} />
           <p className="truncate text-[12.5px] text-ink-3">
             {branches > 1
               ? `${shopMeta(store)}, ${t("catalogue.branchCount", { count: branches })}`

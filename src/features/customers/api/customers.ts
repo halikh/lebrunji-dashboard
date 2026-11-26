@@ -407,6 +407,8 @@ export async function fetchCustomerOrders(options: {
     )
     .eq("user_id", id)
     .is("deleted_at", null)
+    // Not a shop an amendment took off the order (app 0289).
+    .is("order_stores.removed_at", null)
     .order("placed_at", { ascending: false })
     .limit(limit);
 

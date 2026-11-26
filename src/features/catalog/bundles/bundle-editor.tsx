@@ -26,6 +26,7 @@ import { useLanguages } from "@/features/reference/use-languages";
 import { pickLocalized } from "@/i18n/db-text";
 import { t } from "@/i18n/translations";
 import { BranchLabel } from "../shops/branch-label";
+import { ShopAddress } from "../shops/shop-address";
 import { TEXT } from "@/lib/limits";
 import { toMajor } from "@/lib/minor-units";
 import { validateLocalizedText, type Localized } from "@/lib/validation";
@@ -525,7 +526,16 @@ function Form({
     <EditorLayout
       dirty={dirty}
       title={initial ? pickLocalized(initial.name) : t("bundles.add")}
-      description={initial ? initial.storeName : t("bundles.newDescription")}
+      description={
+        initial ? (
+          <>
+            {initial.storeName}
+            <ShopAddress storeId={initial.storeId} />
+          </>
+        ) : (
+          t("bundles.newDescription")
+        )
+      }
       meta={
         state ? (
           <Badge tone={BUNDLE_TONE[state]} dot>

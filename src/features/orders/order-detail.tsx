@@ -360,6 +360,12 @@ function StoreLines({
                       : t("amend.short", { count: unitLabel(line, coming) })}
                   </Badge>
                 )}
+                {line.amendmentReason === "added" && (
+                  // Put on by phone after the order was placed (app 0289).
+                  <Badge tone="success" className="w-fit">
+                    {t("amend.addedBadge")}
+                  </Badge>
+                )}
                 {line.amendmentReason === "substitute" && (
                   <Badge className="w-fit">
                     {t("amend.substituteFor", {

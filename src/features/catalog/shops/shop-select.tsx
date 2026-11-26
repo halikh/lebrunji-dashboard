@@ -17,6 +17,7 @@ import {
   type StoreOption,
 } from "../api/stores";
 import { storeKeys } from "../use-stores";
+import { shopOptionDetail } from "./shop-address";
 
 /**
  * Choosing a shop, or several — searched on the server as the operator types
@@ -28,7 +29,11 @@ import { storeKeys } from "../use-stores";
  */
 
 function toOption(shop: StoreOption): SelectOption {
-  return { value: shop.id, label: pickLocalized(shop.name) };
+  return {
+    value: shop.id,
+    label: pickLocalized(shop.name),
+    detail: shopOptionDetail(shop.addresses),
+  };
 }
 
 function useShopLoaders() {

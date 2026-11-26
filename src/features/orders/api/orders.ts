@@ -356,10 +356,10 @@ export async function fetchOrders(options: {
   // is, because `toOrder` resolves the rate its figures are read at and the
   // queue and the panel must not disagree about that.
   const embed = filterSlugs
-    ? `order_stores!inner ( id, store_id, subtotal, status, step,
+    ? `order_stores!inner ( id, store_id, subtotal, status, step, removed_at,
          branches ( id, name, address ),
          stores ( name, exchange_rate, branches ( id, deleted_at ) ) )`
-    : `order_stores ( id, store_id, subtotal, status, step,
+    : `order_stores ( id, store_id, subtotal, status, step, removed_at,
          branches ( id, name, address ),
          stores ( name, exchange_rate, branches ( id, deleted_at ) ) )`;
 
@@ -380,6 +380,11 @@ export async function fetchOrders(options: {
     .limit(limit);
 
   if (before) query = query.lt("placed_at", before);
+
+  // A shop an amendment took off the order (app 0289) is a cancelled
+  // portion that is no longer part of it: never listed, never counted, so an
+  // order that lost its bakery does not turn up under Cancelled.
+  query = query.is("order_stores.removed_at", null);
 
   if (filterSlugs) {
     query = query.in("order_stores.step", filterSlugs);
@@ -430,7 +435,7 @@ export async function fetchOrder(
        users:user_id ( name, phone ),
        addresses:address_id ( latitude, longitude ),
        order_dispatches ( dispatched_at, couriers ( name ) ),
-       order_stores ( id, store_id, subtotal, status, step,
+       order_stores ( id, store_id, subtotal, status, step, removed_at,
          order_store_earnings ( model, commission_percent, sales, store_due, earning ),
          branches ( id, name, address, latitude, longitude, branch_contacts ( whatsapp_phone ) ),
          stores ( name, image_url, exchange_rate,
@@ -445,6 +450,8 @@ export async function fetchOrder(
            order_line_options ( name, item_options ( name ) ) ) )`,
     )
     .eq("id", id)
+    // Not the shops an amendment removed (app 0289) — see `fetchOrders`.
+    .is("order_stores.removed_at", null)
     .single();
 
   if (error) throw new Error(`Could not read order: ${error.message}`);
@@ -531,6 +538,7 @@ export async function fetchStatusCounts(
           head: true,
         })
         .is("deleted_at", null)
+        .is("order_stores.removed_at", null)
         .eq("order_stores.step", slug);
 
       if (since) query = query.gte("placed_at", since);
@@ -1028,6 +1036,7 @@ export async function fetchLiveOrderCount(): Promise<number> {
       head: true,
     })
     .is("deleted_at", null)
+    .is("order_stores.removed_at", null)
     .in("order_stores.step", liveStatusSlugs());
 
   if (error) throw new Error(`Could not count live orders: ${error.message}`);

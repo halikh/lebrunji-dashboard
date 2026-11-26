@@ -715,19 +715,33 @@ const en = {
    * unit" — and the screen should use the sentence they are already speaking.
    */
   amend: {
-    open: "Something missing?",
-    title: "Change {code}",
+    open: "Edit order",
+    title: "Edit {code}",
     blurb:
-      "Click Can't send on what the shop doesn't have, then ring the customer. They are charged the new total — the order keeps its place and its delivery.",
-    cantSend: "Can't send",
+      "Use − and + on any line, remove a shop, or add something from any shop. Save once the customer has agreed — the order keeps its place.",
     undo: "Undo",
-    noneLeft: "None of it",
-    someLeft: "Only some",
     fewer: "One fewer",
     more: "One more",
     notComing: "Not coming",
-    partComing: "Only {count} of {ordered} coming",
-    ordered: "of {count} ordered",
+    willBeRemoved: "Will be removed",
+    wasCount: "was {count}",
+    addedBadge: "Added after ordering",
+    sentInstead: "Sent instead",
+    alreadyReplaced: "Already replaced",
+    removeShop: "Remove shop",
+    // The shop has nothing left coming, so it leaves the order (app 0289).
+    shopLeaves: "Leaves the order",
+    shopJoins: "Joins the order",
+    addItem: "Add item",
+    pickShop: "Shop",
+    pickDish: "Choose a dish",
+    addToOrder: "Add to order",
+    newLine: "New",
+    removeLine: "Remove",
+    currentTotal: "Order total",
+    // A shop came in or went out, so delivery was priced for the new route.
+    deliveryRepriced: "Delivery, priced again for the new route",
+    stillFree: "(still free)",
     instead: "Send instead",
     nothing: "Nothing — just leave it out",
     // Marked on the group rather than enforced here: the operator is reading
@@ -741,9 +755,6 @@ const en = {
     newTotal: "New total",
     // In place of the total while the database works out the first one (0233).
     pricing: "Working it out…",
-    // Said before it is committed, because it is the surprising part: the
-    // customer's order shrank and their delivery fee did not.
-    feesStand: "Delivery and any discount stay as they were.",
     confirm: "Customer agreed — save",
     done: "{code} updated",
 
@@ -761,18 +772,27 @@ const en = {
     lineAlreadyChanged:
       "One of these lines was already replaced by an earlier change. The order has been reloaded — open it again.",
     // 0184: a substitute is held to the basket's caps.
-    tooMany: "A substitute can be at most 50 of one dish.",
-    tooHeavy: "A substitute can be at most {amount} of one dish.",
+    tooMany: "At most 50 of one dish can be on an order line.",
+    tooHeavy: "At most {amount} of one dish can be on an order line.",
     noRate:
       "The exchange rate this order needs is missing. Set it under Pricing, then try again.",
     tooLate:
       "This order can no longer be changed — it is on its way, delivered or cancelled.",
+    // 0289: adding a shop or dropping one re-prices delivery for the route.
+    outOfRange: "That shop is too far from this customer's address to deliver.",
+    routeTooLong:
+      "With these shops the delivery ride is too long for one driver. Remove a shop or pick another.",
+    shopClosed: "That shop is closed right now.",
+    shopNoPin:
+      "That shop has no pickup location on the map. Set its branch pin first.",
+    noDoorPin: "This order's address has no pin on the map.",
 
     // The before/after under the form, and the question Save asks.
     before: "Was",
-    unchanged: "Mark what can't be sent",
     summaryNone: "{name} — not coming",
     summaryShort: "{name} — {to} instead of {from}",
+    summaryMore: "{name} — {to} instead of {from}",
+    summaryAdd: "Add {count} × {name} ({shop})",
     summarySwap: "{name} sent instead of {original}",
     // Every line is already the result of an earlier change.
     nothingLeft:
@@ -931,6 +951,26 @@ const en = {
     latestVersionIos: "Newest iPhone version",
     latestVersionAndroid: "Newest Android version",
     latestVersionHint: "Like 1.4.0. Empty means no invitation.",
+
+    // The Christmas edition (0290).
+    christmasTitle: "Christmas edition",
+    christmasBlurb:
+      "Dresses the customer app for the holidays: LebRunji in a Santa hat, falling snow, and Christmas greetings. Open apps change within moments; no update is needed.",
+    christmasRow: "Show the Christmas edition",
+    christmasIconNote:
+      "The app icon is not included. It changes only with a new store release.",
+    christmasOn: "On",
+    christmasOff: "Off",
+    christmasOnTitle: "Turn on the Christmas edition?",
+    christmasOnBody:
+      "Every customer sees the Santa hat, the snow and the Christmas greetings within moments.",
+    christmasOnConfirm: "Turn on",
+    christmasOffTitle: "Turn off the Christmas edition?",
+    christmasOffBody:
+      "Every customer goes back to the everyday look within moments.",
+    christmasOffConfirm: "Turn off",
+    christmasOnDone: "Christmas edition is on",
+    christmasOffDone: "Christmas edition is off",
     versionsTitle: "Oldest version still allowed",
     versionsBlurb:
       "Customers on an older version are stopped at an “Update the app” screen and cannot order until they update.",

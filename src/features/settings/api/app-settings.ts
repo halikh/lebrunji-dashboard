@@ -383,3 +383,39 @@ export async function updateOrderingPause(next: OrderingPause): Promise<void> {
 
   if (error) throw new Error(error.message);
 }
+
+// ---------------------------------------------------------------------------
+// The Christmas edition (0290)
+// ---------------------------------------------------------------------------
+
+/**
+ * Whether the customer app wears its Christmas edition: the Santa hat on the
+ * character, snow, the Christmas wording. An update broadcasts `settings`
+ * (0256), so open phones change over within moments; a closed one starts in
+ * it next time. The app icon is not covered — that is a store build.
+ *
+ * `null` on a database without 0290, which hides the switch.
+ */
+export async function fetchChristmasEdition(): Promise<boolean | null> {
+  const { data, error } = await getClient()
+    .from("app_settings")
+    .select("christmas")
+    .single();
+
+  if (error) {
+    if (isMissingColumn(error)) return null;
+    throw new Error(`Could not read the settings: ${error.message}`);
+  }
+
+  return (data as Record<string, unknown>).christmas === true;
+}
+
+export async function updateChristmasEdition(on: boolean): Promise<void> {
+  const { error } = await getClient()
+    .from("app_settings")
+    .update({ christmas: on })
+    // The single row; see `updateAppSettings`.
+    .eq("id", true);
+
+  if (error) throw new Error(error.message);
+}
