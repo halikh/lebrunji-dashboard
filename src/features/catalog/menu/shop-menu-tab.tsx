@@ -68,6 +68,7 @@ import {
   useArchiveMenuItem,
   useArchiveMenuSection,
   useCreateMenuSection,
+  useHideSectionItems,
   useMenu,
   useMenuSearch,
   useReorderMenu,
@@ -734,9 +735,17 @@ function SectionBlock({
   const renameSection = useUpdateMenuSection(ctx.storeId);
   const createSection = useCreateMenuSection(ctx.storeId);
   const aisles = useAisles(ctx.storeId);
+  const hideAll = useHideSectionItems(ctx.storeId);
 
   const [dialog, setDialog] = useState<
-    null | "rename" | "move" | "sub" | "archive" | "merge"
+    | null
+    | "rename"
+    | "move"
+    | "sub"
+    | "archive"
+    | "merge"
+    | "hideAll"
+    | "showAll"
   >(null);
 
   const isSub = subAisles === null;
@@ -752,6 +761,14 @@ function SectionBlock({
     (sum, one) => sum + one.items.filter((item) => !item.isActive).length,
     0,
   );
+  // Everything under this heading, sub-aisles included — what "Hide all" and
+  // "Show all" act on, whatever the Live/Hidden filter is showing.
+  const everyItem = [section, ...subs].flatMap((one) => one.items);
+  const liveItems = everyItem.filter((item) => item.isActive);
+  const hiddenList = everyItem.filter((item) => !item.isActive);
+  const liveBundles = [
+    ...new Set(liveItems.flatMap((item) => ctx.bundlesOf(item.id))),
+  ].join(", ");
   const tickable = section.items.filter((item) => ctx.shows(item));
   const tickedHere = tickable.filter((item) =>
     ctx.selection?.has(item.id),
@@ -862,6 +879,29 @@ function SectionBlock({
             label: t("menu.addSubAisle"),
             icon: <FolderPlus />,
             onSelect: () => setDialog("sub"),
+          },
+        ]
+      : []),
+    // The whole heading on or off in one go — sometimes a section has to come
+    // off the menu for a while (breakfast after noon, a supplier out).
+    ...(liveItems.length > 0 || hiddenList.length > 0
+      ? ["separator" as const]
+      : []),
+    ...(liveItems.length > 0
+      ? [
+          {
+            label: t("menu.sectionHideAll"),
+            icon: <EyeOff />,
+            onSelect: () => setDialog("hideAll"),
+          },
+        ]
+      : []),
+    ...(hiddenList.length > 0
+      ? [
+          {
+            label: t("menu.sectionShowAll"),
+            icon: <Eye />,
+            onSelect: () => setDialog("showAll"),
           },
         ]
       : []),
@@ -1191,6 +1231,43 @@ function SectionBlock({
           onEmptied={() => setDialog("archive")}
         />
       )}
+      <ConfirmDialog
+        open={dialog === "hideAll"}
+        onOpenChange={(next) => !next && setDialog(null)}
+        title={t("menu.sectionHideAllTitle", {
+          count: liveItems.length,
+          name: title,
+        })}
+        description={
+          liveBundles
+            ? t("menu.bulkHideInBundlesBody", { bundles: liveBundles })
+            : t("menu.bulkHideBody")
+        }
+        confirmLabel={t("menu.sectionHideAllConfirm")}
+        onConfirm={() =>
+          hideAll.mutate({
+            sectionIds: [section.id, ...subs.map((sub) => sub.id)],
+            name: section.title,
+          })
+        }
+      />
+      <ConfirmDialog
+        open={dialog === "showAll"}
+        onOpenChange={(next) => !next && setDialog(null)}
+        title={t("menu.sectionShowAllTitle", {
+          count: hiddenList.length,
+          name: title,
+        })}
+        description={t("menu.bulkShowBody")}
+        confirmLabel={t("menu.sectionShowAllConfirm")}
+        // Dish by dish, through the row's own optimistic update: one dish
+        // refused (a 1 ل.ل price, `0286`) is put back and named, the rest show.
+        onConfirm={() => {
+          for (const item of hiddenList) {
+            ctx.update.mutate({ id: item.id, patch: { isActive: true } });
+          }
+        }}
+      />
       <ConfirmDialog
         open={dialog === "archive"}
         onOpenChange={(next) => !next && setDialog(null)}

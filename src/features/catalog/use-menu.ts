@@ -15,6 +15,7 @@ import {
   createMenuItem,
   createMenuSection,
   fetchMenu,
+  hideSectionItems,
   searchMenu,
   setSortOrder,
   updateMenuItem,
@@ -170,6 +171,63 @@ export function useUpdateMenuItem(storeId: string) {
       void queryClient.invalidateQueries({
         queryKey: ["store-prices", storeId],
       });
+    },
+  });
+}
+
+/**
+ * Hiding a whole section — or an aisle and its sub-aisles — at once.
+ *
+ * Optimistic like the single switch: the dishes go grey the moment it is
+ * confirmed, a refusal puts them all back (it is one statement, so it is all
+ * or nothing), and the toast gives the count the database actually hid.
+ */
+export function useHideSectionItems(storeId: string) {
+  const queryClient = useQueryClient();
+  const toast = useToasts();
+
+  return useMutation({
+    mutationFn: (input: { sectionIds: string[]; name: Localized }) =>
+      hideSectionItems(input.sectionIds),
+
+    onMutate: async (input) => {
+      await queryClient.cancelQueries({ queryKey: menuKeys.store(storeId) });
+      const snapshot = queryClient.getQueryData(menuKeys.store(storeId));
+      const ids = new Set(input.sectionIds);
+      queryClient.setQueryData<MenuSection[]>(
+        menuKeys.store(storeId),
+        (sections) =>
+          sections?.map((section) =>
+            ids.has(section.id)
+              ? {
+                  ...section,
+                  items: section.items.map((item) => ({
+                    ...item,
+                    isActive: false,
+                  })),
+                }
+              : section,
+          ),
+      );
+      return { snapshot };
+    },
+
+    onSuccess: (count, input) => {
+      toast.success(
+        t("menu.sectionHidden", { count, name: pickLocalized(input.name) }),
+      );
+    },
+
+    onError: (error, _input, context) => {
+      queryClient.setQueryData(menuKeys.store(storeId), context?.snapshot);
+      toast.danger(
+        error instanceof Error ? error.message : t("common.somethingWentWrong"),
+      );
+    },
+
+    onSettled: () => {
+      void queryClient.invalidateQueries({ queryKey: menuKeys.store(storeId) });
+      void queryClient.invalidateQueries({ queryKey: bundleKeys.all });
     },
   });
 }

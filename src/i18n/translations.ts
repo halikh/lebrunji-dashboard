@@ -4179,6 +4179,14 @@ const en = {
     bulkMoveHint:
       "They go to the end of that section, in the order they are in now.",
     bulkMoveConfirm: "Move dishes",
+    // A whole section at once, from its ⋯ — an aisle takes its sub-aisles.
+    sectionHideAll: "Hide all dishes",
+    sectionShowAll: "Show all dishes",
+    sectionHideAllTitle: "Hide all {count} dishes in {name}?",
+    sectionShowAllTitle: "Show all {count} hidden dishes in {name}?",
+    sectionHideAllConfirm: "Hide all",
+    sectionShowAllConfirm: "Show all",
+    sectionHidden: "{count} dishes hidden in {name}",
     // Duplicating — starts hidden, the way a copied product starts as a draft.
     duplicate: "Duplicate",
     pageDuplicateDescription: "A copy of {name}, in {section} at {shop}.",
