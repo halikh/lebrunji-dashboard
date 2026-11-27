@@ -43,9 +43,9 @@ export type OrderStore = {
    */
   branchName: string | null;
   /**
-   * That branch's written address — on a chain, what tells two places of the
-   * same name apart for an operator and a driver. Null under the same rule as
-   * `branchName`, or when the branch has none.
+   * That branch's written address — what tells two places of the same name
+   * apart for an operator and a driver. Null when the branch has none, or the
+   * portion predates branches.
    */
   branchAddress: string | null;
   /**
@@ -445,6 +445,7 @@ export async function fetchOrder(
            second_unit_price, second_options_price,
            size_quantity, size_unit,
            fulfilled_quantity, replaces_line_id, amendment_reason,
+           bundle_contents,
            menu_items ( image_url ),
            order_line_store_prices ( store_unit_price, store_options_price ),
            order_line_options ( name, item_options ( name ) ) ) )`,
@@ -494,9 +495,20 @@ export async function fetchOrder(
         // on the line, as the dish's own name always was. Today's option name
         // only for a row that somehow has no snapshot: a choice renamed since
         // would otherwise rewrite what the customer picked.
-        options: optionNames(line, locale),
+        //
+        // A bundle's dishes first, as ordered — "2× Pizza (Small)" (app
+        // `0204`, with the answers fixed on them since `0291`) — then the
+        // choices made on it. It is what the shop is told to make, so the
+        // driver's message carries them too.
+        options: [
+          ...bundleContentNames(line, locale),
+          ...optionNames(line, locale),
+        ],
         nameAr: localized(line.name, "ar"),
-        optionsAr: optionNames(line, "ar"),
+        optionsAr: [
+          ...bundleContentNames(line, "ar"),
+          ...optionNames(line, "ar"),
+        ],
       });
     }
   }
@@ -761,6 +773,27 @@ function localized(value: unknown, locale: string): string {
   return "";
 }
 
+/**
+ * A bundle line's dishes as they were when ordered, in one language — the
+ * snapshot `order_lines.bundle_contents` keeps, never today's bundle. Empty
+ * for a dish.
+ */
+function bundleContentNames(
+  line: Record<string, unknown>,
+  locale: string,
+): string[] {
+  const contents = Array.isArray(line.bundle_contents)
+    ? (line.bundle_contents as Record<string, unknown>[])
+    : [];
+  return contents
+    .map((content) => {
+      const name = localized(content.name, locale).trim();
+      const quantity = (content.quantity as number | null) ?? 1;
+      return name && quantity > 1 ? `${quantity}× ${name}` : name;
+    })
+    .filter(Boolean);
+}
+
 /** A line's chosen options, each by its snapshot, in one language. */
 function optionNames(line: Record<string, unknown>, locale: string): string[] {
   return asArray(line.order_line_options).map(
@@ -864,12 +897,14 @@ function branchNameOf(
   return localized(branch.name, locale) || null;
 }
 
-/** The branch's address, under the same rule as its name. */
+/**
+ * The branch's written address — always, not only on a chain: every shop name
+ * in the dashboard has its address under it (user, 2026-11-26).
+ */
 function branchAddressOf(
   portion: Record<string, unknown>,
   locale: string,
 ): string | null {
-  if (branchNameOf(portion, locale) === null) return null;
   const branch = asRecord(portion.branches);
   return localized(branch?.address, locale) || null;
 }
@@ -888,8 +923,8 @@ export function placeName(
 }
 
 /**
- * One place on one line, for a list: the name, then the branch's address on
- * a chain — "Khalifeh Al Men3em Chicken, Hamra, Bliss Street".
+ * One place on one line, for a list: the name, then the branch's address —
+ * "Khalifeh Al Men3em Chicken, Hamra, Bliss Street".
  */
 export function placeLine(
   store: Pick<OrderStore, "storeName" | "branchName" | "branchAddress">,

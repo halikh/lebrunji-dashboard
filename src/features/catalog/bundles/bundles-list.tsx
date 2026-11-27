@@ -33,7 +33,12 @@ import { pickLocalized } from "@/i18n/db-text";
 import { t } from "@/i18n/translations";
 import { SEARCH } from "@/lib/limits";
 
-import { offSaleItems, separatePrice, type Bundle } from "../api/bundles";
+import {
+  itemLabel,
+  offSaleItems,
+  separatePrice,
+  type Bundle,
+} from "../api/bundles";
 import { describeDates, useNow } from "../promotions/schedule";
 import { ShopAddress } from "../shops/shop-address";
 import {
@@ -346,7 +351,7 @@ export function BundlesList({
                           <span className="text-[12.5px] font-medium text-warning-ink">
                             {t("bundles.offSale", {
                               dishes: offSale
-                                .map((item) => item.label)
+                                .map((item) => itemLabel(item))
                                 .join(", "),
                             })}
                           </span>

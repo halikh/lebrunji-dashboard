@@ -39,6 +39,7 @@ import {
 } from "@/components/ui/chart";
 import { DateRangeField } from "@/components/ui/date-field";
 import { useToasts } from "@/components/ui/toast";
+import { ShopAddress } from "@/features/catalog/shops/shop-address";
 import { useMoney } from "@/features/reference/use-currencies";
 import { pickLocalized } from "@/i18n/db-text";
 import { t } from "@/i18n/translations";
@@ -462,6 +463,7 @@ export function ReportsScreen() {
                     // click away — as in Shopify's report tables.
                     href: `/shops/${store.storeId}`,
                     name: pickLocalized(store.name),
+                    sub: <ShopAddress storeId={store.storeId} />,
                     count: store.orders,
                     revenue: store.revenue,
                     // Matched by shop; "—" for one that earned nothing here.
@@ -715,8 +717,8 @@ function RankTable({
     /** Where the row's thing is opened, when it has a page. */
     href?: string;
     name: string;
-    /** A second line under the name — the shop a dish is from. */
-    sub?: string;
+    /** A second line under the name — the shop a dish is from, a shop's address. */
+    sub?: ReactNode;
     count: number;
     revenue: number;
     /** What we earned on it, formatted — or "—". */

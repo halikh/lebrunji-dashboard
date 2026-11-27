@@ -1,7 +1,7 @@
 import type { BadgeTone } from "@/components/ui";
 import { t } from "@/i18n/translations";
 
-import { offSaleItems, type Bundle } from "../api/bundles";
+import { itemLabel, offSaleItems, type Bundle } from "../api/bundles";
 import { scheduleState } from "../promotions/schedule";
 
 /**
@@ -31,7 +31,7 @@ export const BUNDLE_TONE: Record<BundleState, BadgeTone> = {
   notShowing: "warning",
 };
 
-/** "2× Burger, Fries, Cola". */
+/** "2× Burger, Pizza (Small), Cola" — each dish with the choices fixed on it. */
 export function describeContents(bundle: Pick<Bundle, "items">): string {
   if (bundle.items.length === 0) return t("bundles.empty");
   return bundle.items
@@ -39,9 +39,9 @@ export function describeContents(bundle: Pick<Bundle, "items">): string {
       item.quantity > 1
         ? t("bundles.quantityTimes", {
             count: item.quantity,
-            name: item.label,
+            name: itemLabel(item),
           })
-        : item.label,
+        : itemLabel(item),
     )
     .join(", ");
 }

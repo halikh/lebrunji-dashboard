@@ -42,6 +42,7 @@ import type {
   StoreTodo,
   TodoList,
 } from "./api/todo";
+import { ShopAddress } from "@/features/catalog/shops/shop-address";
 import { DAY_LABELS } from "@/features/drivers/hours-grid";
 
 import { todoHref, useTodoLists } from "./use-todo";
@@ -230,6 +231,7 @@ export function TodoScreen() {
                     <TodoRow
                       href={todoHref.hours(row.storeId, row.branches[0]?.id)}
                       title={pickLocalized(row.storeName)}
+                      storeId={row.storeId}
                       hidden={!row.storeActive}
                       // A one-branch shop is "no hours"; a chain names which
                       // of its places are missing them.
@@ -296,6 +298,7 @@ export function TodoScreen() {
                         row.branchCount,
                       )}
                       title={pickLocalized(row.storeName)}
+                      storeId={row.storeId}
                       hidden={!row.storeActive}
                       detail={
                         row.branchCount > 1
@@ -325,6 +328,7 @@ export function TodoScreen() {
                     <TodoRow
                       href={todoHref.commission(row.id)}
                       title={pickLocalized(row.name)}
+                      storeId={row.id}
                       hidden={!row.isActive}
                       actionKey="todo.setCommission"
                     />
@@ -345,15 +349,21 @@ export function TodoScreen() {
             >
               {markupGroups.map((group) => (
                 <div key={group.storeId}>
-                  <h3 className="sticky top-0 z-[1] flex items-baseline gap-2 border-y border-line bg-subtle px-5 py-2 text-[13px] font-semibold text-ink">
-                    <span className="truncate">
-                      {pickLocalized(group.storeName)}
+                  <h3 className="sticky top-0 z-[1] flex flex-col border-y border-line bg-subtle px-5 py-2 text-[13px] font-semibold text-ink">
+                    <span className="flex min-w-0 items-baseline gap-2">
+                      <span className="truncate">
+                        {pickLocalized(group.storeName)}
+                      </span>
+                      <span className="shrink-0 text-[12px] font-normal text-ink-3">
+                        {group.items.length === 1
+                          ? t("todo.itemsOne")
+                          : t("todo.items", { count: group.items.length })}
+                      </span>
                     </span>
-                    <span className="shrink-0 text-[12px] font-normal text-ink-3">
-                      {group.items.length === 1
-                        ? t("todo.itemsOne")
-                        : t("todo.items", { count: group.items.length })}
-                    </span>
+                    <ShopAddress
+                      storeId={group.storeId}
+                      className="text-[12px]"
+                    />
                   </h3>
                   <ul className="divide-y divide-line">
                     {group.items.map((item) => (
@@ -391,6 +401,7 @@ export function TodoScreen() {
                     <TodoRow
                       href={todoHref.storeImage(row.id)}
                       title={pickLocalized(row.name)}
+                      storeId={row.id}
                       hidden={!row.isActive}
                       actionKey="todo.addPicture"
                     />
@@ -413,15 +424,21 @@ export function TodoScreen() {
                 <div key={group.storeId}>
                   {/* Sticky, so a long run of dishes still says whose menu
                       it is. */}
-                  <h3 className="sticky top-0 z-[1] flex items-baseline gap-2 border-y border-line bg-subtle px-5 py-2 text-[13px] font-semibold text-ink">
-                    <span className="truncate">
-                      {pickLocalized(group.storeName)}
+                  <h3 className="sticky top-0 z-[1] flex flex-col border-y border-line bg-subtle px-5 py-2 text-[13px] font-semibold text-ink">
+                    <span className="flex min-w-0 items-baseline gap-2">
+                      <span className="truncate">
+                        {pickLocalized(group.storeName)}
+                      </span>
+                      <span className="shrink-0 text-[12px] font-normal text-ink-3">
+                        {group.items.length === 1
+                          ? t("todo.itemsOne")
+                          : t("todo.items", { count: group.items.length })}
+                      </span>
                     </span>
-                    <span className="shrink-0 text-[12px] font-normal text-ink-3">
-                      {group.items.length === 1
-                        ? t("todo.itemsOne")
-                        : t("todo.items", { count: group.items.length })}
-                    </span>
+                    <ShopAddress
+                      storeId={group.storeId}
+                      className="text-[12px]"
+                    />
                   </h3>
                   <ul className="divide-y divide-line">
                     {group.items.map((item) => (
@@ -603,12 +620,15 @@ function TodoGroup<T>({
 function TodoRow({
   href,
   title,
+  storeId,
   detail,
   hidden,
   actionKey,
 }: {
   href: string;
   title: string;
+  /** When the row is a shop: its address goes under the name. */
+  storeId?: string;
   detail?: string;
   hidden: boolean;
   actionKey: TranslationKey;
@@ -627,6 +647,7 @@ function TodoRow({
           </span>
           {hidden && <Badge>{t("todo.hidden")}</Badge>}
         </span>
+        {storeId && <ShopAddress storeId={storeId} />}
         {detail && (
           <span className="truncate text-[12.5px] text-ink-3">{detail}</span>
         )}

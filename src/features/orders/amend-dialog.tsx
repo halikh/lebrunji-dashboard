@@ -29,6 +29,7 @@ import {
   useUnsavedChanges,
 } from "@/components/unsaved-changes";
 import { fetchStoreOptions } from "@/features/catalog/api/stores";
+import { ShopAddress } from "@/features/catalog/shops/shop-address";
 import { ShopSelect } from "@/features/catalog/shops/shop-select";
 import { useMenu } from "@/features/catalog/use-menu";
 import { useItemOptionGroups } from "@/features/catalog/use-options";
@@ -444,9 +445,12 @@ export function AmendDialog({
               <span className="grid size-6 place-items-center rounded-md bg-accent-soft text-accent-ink">
                 <Store className="size-3.5" />
               </span>
-              <h3 className="min-w-0 flex-1 truncate text-[14px] font-semibold text-ink">
-                {storeName}
-              </h3>
+              <span className="flex min-w-0 flex-1 flex-col">
+                <h3 className="truncate text-[14px] font-semibold text-ink">
+                  {storeName}
+                </h3>
+                <ShopAddress storeId={storeId} />
+              </span>
               <Badge tone="success">{t("amend.shopJoins")}</Badge>
             </div>
             {adds

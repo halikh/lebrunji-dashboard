@@ -44,6 +44,12 @@ export type Store = {
   currencyCode: string;
   isActive: boolean;
   isFeatured: boolean;
+  /**
+   * A demo shop — `0292`. Only the account on the App Review demo number sees
+   * it in the app or can order from it; to everyone else it is as if switched
+   * off. `isActive` still applies on top: off is off for the reviewer too.
+   */
+  isDemo: boolean;
   /** How the app draws this shop's menu — see `MenuLayout`. */
   menuLayout: MenuLayout;
   /**
@@ -183,7 +189,7 @@ export async function fetchStores(
   let query = getClient()
     .from("stores")
     .select(
-      `id, slug, name, image_url, category_id, currency_code, is_active, is_featured, menu_layout,
+      `id, slug, name, image_url, category_id, currency_code, is_active, is_featured, is_demo, menu_layout,
        sort_order, admin_sort_order, exchange_rate,
        latitude, longitude, prep_min_minutes, prep_max_minutes,
        categories!category_id ( name ),
@@ -325,7 +331,7 @@ export async function fetchStore(id: string): Promise<Store> {
   const { data, error } = await getClient()
     .from("stores")
     .select(
-      `id, slug, name, image_url, category_id, currency_code, is_active, is_featured, menu_layout,
+      `id, slug, name, image_url, category_id, currency_code, is_active, is_featured, is_demo, menu_layout,
        sort_order, admin_sort_order, exchange_rate,
        latitude, longitude, prep_min_minutes, prep_max_minutes,
        categories!category_id ( name ),
@@ -720,6 +726,7 @@ export type StorePatch = {
   imageUrl?: string | null;
   isActive?: boolean;
   isFeatured?: boolean;
+  isDemo?: boolean;
   menuLayout?: MenuLayout;
   /**
    * Null is a value here — it is how a shop is put back on the platform’s
@@ -761,6 +768,7 @@ export async function updateStore(
   if (patch.categoryId !== undefined) row.category_id = patch.categoryId;
   if (patch.isActive !== undefined) row.is_active = patch.isActive;
   if (patch.isFeatured !== undefined) row.is_featured = patch.isFeatured;
+  if (patch.isDemo !== undefined) row.is_demo = patch.isDemo;
   if (patch.menuLayout !== undefined) row.menu_layout = patch.menuLayout;
   if (patch.exchangeRate !== undefined) {
     row.exchange_rate = patch.exchangeRate;
@@ -945,6 +953,7 @@ function toStore(row: Record<string, unknown>): Store {
     currencyCode: row.currency_code as string,
     isActive: row.is_active as boolean,
     isFeatured: row.is_featured as boolean,
+    isDemo: (row.is_demo as boolean | null) ?? false,
     menuLayout: row.menu_layout === "aisles" ? "aisles" : "list",
     sortOrder: row.sort_order as number,
     adminSortOrder: (row.admin_sort_order as number | null) ?? 0,

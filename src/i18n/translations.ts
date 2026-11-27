@@ -1662,6 +1662,16 @@ const en = {
       "It leads the home screen, above the shops that are not featured.",
     featuredHintOff:
       "It appears in its category like any other shop. You can promote it later from the shops list.",
+    // A demo shop — `stores.is_demo`, 0292. For App Review's demo number.
+    demo: "Demo shop",
+    demoBadge: "Demo",
+    demoHint:
+      "Only the App Review demo number sees this shop and can order from it. Every other customer never sees it.",
+    demoHintOff: "Every customer sees this shop.",
+    demoConfirmTitle: "Make this a demo shop?",
+    demoConfirmBody:
+      "It disappears from the app for every customer except the App Review demo number, and leaves any basket it is in. Its orders already placed are not affected.",
+    demoConfirm: "Make it a demo shop",
     // How the app draws the shop's menu — `stores.menu_layout`, 0190/0191.
     // Chosen per shop: nothing infers it from the shop's categories.
     menuLayout: "Menu layout",
@@ -3045,7 +3055,7 @@ const en = {
       "Off the menu: {dishes}. Show it again, or take it out of the bundle.",
     dishOffSale: "Off the menu",
     itemsOffSale:
-      "Customers can't see this bundle while a dish in it is hidden or archived on the menu. Show the dish again, or take it out of the bundle.",
+      "Customers can't see this bundle while a dish in it, or a choice picked for one, is hidden or archived. Show it again, or change the bundle.",
     startsOn: "Live from {when}",
     between: "{from} to {to}",
     until: "Until {to}",
@@ -3066,7 +3076,7 @@ const en = {
     itemsSection: "What's inside",
     pickDishes: "Dishes",
     pickDishesHint:
-      "At least two. Set how many of each next to it. Hidden dishes aren't listed.",
+      "At least two. Set how many of each, and how each is made: a dish's own choices, like its size, are picked here and fixed for the customer. Hidden dishes aren't listed.",
     pickDishesPlaceholder: "Search this shop's dishes",
     pickShopFirst: "Choose the shop first",
     itemsRequired:
@@ -3075,10 +3085,26 @@ const en = {
     quantityRange: "Each dish can be in a bundle 1 to 20 times.",
     sameShop: "Every dish in a bundle must come from the bundle's shop.",
     noNesting: "A bundle can't contain another bundle.",
-    dishTwice: "A dish is listed twice. Set its quantity instead.",
-    choicesTitle: "Choices",
+    dishTwice:
+      "A dish is listed twice with the same choices. Set its quantity instead.",
+    // A dish's own questions, answered by the team for the bundle (app 0291).
+    addDish: "Add a dish",
+    dishChoicesLoading: "Reading this dish's choices…",
+    dishChoicesFailed: "Couldn't read this dish's choices.",
+    choiceNoLongerOffered: "{name}, no longer offered",
+    choiceRequiredOf: "Pick {question} for {name}.",
+    choiceTooManyOf: "Pick at most {count} for {question} on {name}.",
+    choiceNotOfferedOf:
+      "{name} has a choice that's no longer offered. Pick another.",
+    choicesLoading: "Wait for every dish's choices to load, then save.",
+    choiceNotOffered:
+      "A dish has a choice it no longer offers. Pick another and save again.",
+    choiceTooMany: "A dish has too many choices picked for one question.",
+    choiceRequired: "A dish has a required question with nothing picked.",
+    choiceUpTo: "Up to {count}",
+    choicesTitle: "Customer's choices",
     choicesBody:
-      "Questions asked when a customer adds this bundle, like a dish's options. An answer's extra price is added to the bundle price.",
+      "Questions the customer answers when adding this bundle, like “Pick your drink”. An answer's extra price is added to the bundle price. How each dish inside is made is set under What's inside.",
     choicesNone: "None. It's added as it is.",
     choicesAdd: "Add choices",
     choicesChange: "Change",

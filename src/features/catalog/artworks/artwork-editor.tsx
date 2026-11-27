@@ -44,6 +44,7 @@ import {
 import { NO_LINK, missingTarget, type TapLink } from "../api/links";
 import { EditorLayout, EditorPlaceholder } from "../promotions/editor-layout";
 import { LinkFields, useLinkDescription } from "../promotions/link-fields";
+import { useShopAddressLines } from "../shops/shop-address";
 import { describeDates, useNow, windowBackwards } from "../promotions/schedule";
 import {
   useArtworks,
@@ -255,11 +256,16 @@ function Form({
         ]
       : []),
   ];
+  const bundleShopAddresses = useShopAddressLines(
+    (bundles.data ?? []).map((one) => one.storeId),
+  );
   const bundleOptions = [
     ...(bundles.data ?? []).map((one) => ({
       value: one.id,
       label: pickLocalized(one.name),
-      detail: one.storeName,
+      detail: [one.storeName, bundleShopAddresses.get(one.storeId)]
+        .filter(Boolean)
+        .join(" — "),
     })),
     ...(initial?.bundle?.archived
       ? [

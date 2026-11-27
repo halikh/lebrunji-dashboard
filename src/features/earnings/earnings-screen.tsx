@@ -26,6 +26,10 @@ import {
 import { DateRangeField } from "@/components/ui/date-field";
 import { Select } from "@/components/ui/select";
 import { useToasts } from "@/components/ui/toast";
+import {
+  ShopAddress,
+  useShopAddressLines,
+} from "@/features/catalog/shops/shop-address";
 import { useMoney } from "@/features/reference/use-currencies";
 import type { ExportFormat } from "@/features/reports/export";
 import { businessRange, customRange } from "@/features/reports/use-stats";
@@ -94,11 +98,18 @@ export function EarningsScreen() {
   const shop = params.get("shop") ?? "";
 
   const report = useEarningsReport(current.from, current.to);
+  const shopAddresses = useShopAddressLines(
+    (report.data ?? []).map((row) => row.storeId),
+  );
   const shopOptions = [
     ...new Map(
       (report.data ?? []).map((row) => [
         row.storeId,
-        { value: row.storeId, label: pickLocalized(row.storeName) },
+        {
+          value: row.storeId,
+          label: pickLocalized(row.storeName),
+          detail: shopAddresses.get(row.storeId) || undefined,
+        },
       ]),
     ).values(),
   ].sort((a, b) => a.label.localeCompare(b.label));
@@ -387,10 +398,12 @@ function CurrencyTable({
                         {pickLocalized(row.branchName)}
                       </span>
                     )}
-                  {row.branchAddress && pickLocalized(row.branchAddress) && (
+                  {row.branchAddress && pickLocalized(row.branchAddress) ? (
                     <span className="truncate text-[12.5px] text-ink-3">
                       {pickLocalized(row.branchAddress)}
                     </span>
+                  ) : (
+                    <ShopAddress storeId={row.storeId} />
                   )}
                 </span>
               </Td>

@@ -1,6 +1,6 @@
 "use client";
 
-import { useQuery } from "@tanstack/react-query";
+import { useQueries, useQuery } from "@tanstack/react-query";
 
 import { cx } from "@/components/ui";
 import { pickLocalized } from "@/i18n/db-text";
@@ -89,6 +89,26 @@ export function useShopAddresses(
     enabled: enabled && !!storeId,
     staleTime: 60_000,
   });
+}
+
+/**
+ * Several shops' address lines by id, for text that cannot hold a component —
+ * a picker's `detail`. Empty for one not read yet (or not readable).
+ */
+export function useShopAddressLines(
+  storeIds: readonly string[],
+): ReadonlyMap<string, string> {
+  const ids = [...new Set(storeIds.filter(Boolean))];
+  const reads = useQueries({
+    queries: ids.map((id) => ({
+      queryKey: [...storeKeys.all, "addresses", id],
+      queryFn: () => loadAddresses(id),
+      staleTime: 60_000,
+    })),
+  });
+  return new Map(
+    ids.map((id, at) => [id, shopAddressLine(reads[at]?.data ?? [])]),
+  );
 }
 
 /**
