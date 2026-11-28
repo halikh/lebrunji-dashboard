@@ -419,3 +419,50 @@ export async function updateChristmasEdition(on: boolean): Promise<void> {
 
   if (error) throw new Error(error.message);
 }
+
+// ---------------------------------------------------------------------------
+// The All tile's picture (0294)
+// ---------------------------------------------------------------------------
+
+/**
+ * The picture on the customer app's "All" tile, first in Home's category
+ * row. Every other tile is a category with its own icon; "All" is not a
+ * category, so its picture lives here. An update broadcasts `settings`
+ * (0256), so open phones show the new one within moments.
+ *
+ * `{ supported: false }` on a database without 0294, which hides the card.
+ */
+export type AllCategoriesIcon =
+  | { supported: true; url: string | null }
+  | { supported: false };
+
+export async function fetchAllCategoriesIcon(): Promise<AllCategoriesIcon> {
+  const { data, error } = await getClient()
+    .from("app_settings")
+    .select("all_categories_icon_url")
+    .single();
+
+  if (error) {
+    if (isMissingColumn(error)) return { supported: false };
+    throw new Error(`Could not read the settings: ${error.message}`);
+  }
+
+  const url = (data as Record<string, unknown>).all_categories_icon_url;
+  return {
+    supported: true,
+    url: typeof url === "string" && url.trim() !== "" ? url : null,
+  };
+}
+
+/** Null clears it: the app then draws an empty picture slot. */
+export async function updateAllCategoriesIcon(
+  url: string | null,
+): Promise<void> {
+  const { error } = await getClient()
+    .from("app_settings")
+    .update({ all_categories_icon_url: url })
+    // The single row; see `updateAppSettings`.
+    .eq("id", true);
+
+  if (error) throw new Error(error.message);
+}

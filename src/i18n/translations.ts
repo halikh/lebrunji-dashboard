@@ -971,6 +971,17 @@ const en = {
     christmasOffConfirm: "Turn off",
     christmasOnDone: "Christmas edition is on",
     christmasOffDone: "Christmas edition is off",
+
+    // The All tile's picture (0294).
+    allIconTitle: "“All” category picture",
+    allIconBlurb:
+      "The picture on the “All” tile, first in the category row on the app’s Home. Open apps show a new one within moments; no update is needed.",
+    allIconLabel: "Picture",
+    allIconHint:
+      "Same as a category icon: a square with a transparent background. Saved as soon as it is uploaded.",
+    allIconSaved: "“All” picture saved",
+    allIconRemoved: "“All” picture removed",
+
     versionsTitle: "Oldest version still allowed",
     versionsBlurb:
       "Customers on an older version are stopped at an “Update the app” screen and cannot order until they update.",
