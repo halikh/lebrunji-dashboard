@@ -44,9 +44,7 @@ export function AllCategoriesIcon() {
     mutationFn: updateAllCategoriesIcon,
     onSuccess: (_, url) => {
       queryClient.setQueryData(allIconKey, { supported: true, url });
-      toast.success(
-        t(url ? "general.allIconSaved" : "general.allIconRemoved"),
-      );
+      toast.success(t(url ? "general.allIconSaved" : "general.allIconRemoved"));
     },
     onError: (error) =>
       toast.danger(

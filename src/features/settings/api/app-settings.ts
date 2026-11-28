@@ -433,8 +433,7 @@ export async function updateChristmasEdition(on: boolean): Promise<void> {
  * `{ supported: false }` on a database without 0294, which hides the card.
  */
 export type AllCategoriesIcon =
-  | { supported: true; url: string | null }
-  | { supported: false };
+  { supported: true; url: string | null } | { supported: false };
 
 export async function fetchAllCategoriesIcon(): Promise<AllCategoriesIcon> {
   const { data, error } = await getClient()
