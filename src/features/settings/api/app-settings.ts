@@ -435,10 +435,26 @@ export async function updateChristmasEdition(on: boolean): Promise<void> {
 export type AllCategoriesIcon =
   { supported: true; url: string | null } | { supported: false };
 
-export async function fetchAllCategoriesIcon(): Promise<AllCategoriesIcon> {
+/**
+ * Which of the All tile's two pictures: the everyday one (0294), or the one
+ * shown while the Christmas edition is on (0295). The Christmas one is
+ * optional; without it the everyday one shows at Christmas too.
+ */
+export type AllIconSeason = "normal" | "christmas";
+
+const ALL_ICON_COLUMN = {
+  normal: "all_categories_icon_url",
+  christmas: "all_categories_christmas_icon_url",
+} as const satisfies Record<AllIconSeason, string>;
+
+/** `{ supported: false }` before that picture's migration, hiding its card. */
+export async function fetchAllCategoriesIcon(
+  season: AllIconSeason = "normal",
+): Promise<AllCategoriesIcon> {
+  const column = ALL_ICON_COLUMN[season];
   const { data, error } = await getClient()
     .from("app_settings")
-    .select("all_categories_icon_url")
+    .select(column)
     .single();
 
   if (error) {
@@ -446,20 +462,24 @@ export async function fetchAllCategoriesIcon(): Promise<AllCategoriesIcon> {
     throw new Error(`Could not read the settings: ${error.message}`);
   }
 
-  const url = (data as Record<string, unknown>).all_categories_icon_url;
+  const url = (data as Record<string, unknown>)[column];
   return {
     supported: true,
     url: typeof url === "string" && url.trim() !== "" ? url : null,
   };
 }
 
-/** Null clears it: the app then draws an empty picture slot. */
+/**
+ * Null clears it: the everyday picture then leaves an empty picture slot,
+ * the Christmas one leaves the everyday picture showing at Christmas.
+ */
 export async function updateAllCategoriesIcon(
   url: string | null,
+  season: AllIconSeason = "normal",
 ): Promise<void> {
   const { error } = await getClient()
     .from("app_settings")
-    .update({ all_categories_icon_url: url })
+    .update({ [ALL_ICON_COLUMN[season]]: url })
     // The single row; see `updateAppSettings`.
     .eq("id", true);
 

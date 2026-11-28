@@ -981,6 +981,12 @@ const en = {
       "Same as a category icon: a square with a transparent background. Saved as soon as it is uploaded.",
     allIconSaved: "“All” picture saved",
     allIconRemoved: "“All” picture removed",
+    // Its Christmas picture (0295).
+    allIconChristmasLabel: "Christmas picture",
+    allIconChristmasHint:
+      "Optional. Shown instead while the Christmas edition is on; without one, the picture above shows at Christmas too.",
+    allIconChristmasSaved: "“All” Christmas picture saved",
+    allIconChristmasRemoved: "“All” Christmas picture removed",
 
     versionsTitle: "Oldest version still allowed",
     versionsBlurb:
@@ -1962,6 +1968,10 @@ const en = {
     showSection: "Where it shows",
     icon: "Category icon",
     iconHint: "Shown beside this category's name in the app's category strip.",
+    // Optional (0295): the switch in Settings → Customer app picks it.
+    christmasIcon: "Christmas icon",
+    christmasIconHint:
+      "Optional. Shown instead while the Christmas edition is on (Settings → Customer app); without one, the icon above shows at Christmas too.",
     // Shown by the form and by the api, and for a refusal from the constraint
     // — so it says what to do, which is the same in all three cases. It reads
     // right on a legacy category opened without one, too.
