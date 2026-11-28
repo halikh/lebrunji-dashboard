@@ -482,7 +482,7 @@ function ShopRow({
 
         {/* A live shop that is shut right now gets the dark veil delivery apps
           put over a closed restaurant, so it stands out down the list. */}
-        <span className="relative shrink-0">
+        <span className="relative shrink-0 self-start">
           <ShopThumb
             store={store}
             size={44}

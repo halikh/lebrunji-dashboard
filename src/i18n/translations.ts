@@ -3178,7 +3178,7 @@ const en = {
     reorderOffFiltered: "Show All and clear the search to reorder.",
     noneInFilter: "No bundle in this view",
     noneInFilterBody: "Try another tab, or clear the search.",
-    savePercent: "Save {percent}%",
+    saveAmount: "Save {amount}",
   },
   links: {
     label: "When tapped, go to",

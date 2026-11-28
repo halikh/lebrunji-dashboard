@@ -325,10 +325,10 @@ export function BundlesList({
                                 {format(separately, row.currencyCode)}
                               </span>
                               <Badge tone="danger">
-                                {t("bundles.savePercent", {
-                                  percent: Math.round(
-                                    ((separately - row.price) / separately) *
-                                      100,
+                                {t("bundles.saveAmount", {
+                                  amount: format(
+                                    separately - row.price,
+                                    row.currencyCode,
                                   ),
                                 })}
                               </Badge>
