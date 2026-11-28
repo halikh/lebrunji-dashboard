@@ -83,6 +83,11 @@ export function CategorySheet({
         <Form
           key={initial?.id ?? "new"}
           initial={initial}
+          // Hidden on a database without 0295: the list was read without the
+          // column, so every row says so.
+          supportsChristmas={rows.some(
+            (row) => row.christmasIconUrl !== undefined,
+          )}
           sortOrder={sortOrder}
           onDone={onClose}
           onCancel={guarded(onClose)}
@@ -108,11 +113,13 @@ export function CategorySheet({
 
 function Form({
   initial,
+  supportsChristmas,
   sortOrder,
   onDone,
   onCancel,
 }: {
   initial: Category | null;
+  supportsChristmas: boolean;
   sortOrder: number;
   onDone: () => void;
   onCancel: () => void;
@@ -130,6 +137,7 @@ function Form({
     isActive: initial?.isActive ?? true,
     hasMenuNav: initial?.hasMenuNav ?? true,
     iconUrl: initial?.iconUrl ?? null,
+    christmasIconUrl: initial?.christmasIconUrl ?? null,
   };
 
   const [name, setName] = useState<Localized>(start.name);
@@ -140,9 +148,16 @@ function Form({
   // legacy row from before the constraint, which cannot be saved until it has
   // one.
   const [iconUrl, setIconUrl] = useState<string | null>(start.iconUrl);
+  // Optional (0295): null shows the everyday icon at Christmas too.
+  const [christmasIconUrl, setChristmasIconUrl] = useState<string | null>(
+    start.christmasIconUrl,
+  );
   const [confirmingHide, setConfirmingHide] = useState(false);
 
-  const dirty = changed({ name, kindId, isActive, hasMenuNav, iconUrl }, start);
+  const dirty = changed(
+    { name, kindId, isActive, hasMenuNav, iconUrl, christmasIconUrl },
+    start,
+  );
   useUnsavedChanges(dirty);
 
   // Seeded for a legacy row without an icon: the constraint refuses *every*
@@ -185,6 +200,7 @@ function Form({
       isActive,
       hasMenuNav,
       iconUrl,
+      ...(supportsChristmas && { christmasIconUrl }),
     };
     if (initial) {
       update.mutate(
@@ -255,6 +271,26 @@ function Form({
           disabled={pending}
         />
       </Field>
+
+      {supportsChristmas ? (
+        <Field
+          label={t("categories.christmasIcon")}
+          hint={t("categories.christmasIconHint")}
+        >
+          <ImageUploader
+            value={christmasIconUrl}
+            onChange={setChristmasIconUrl}
+            folder="category-art"
+            shape={ARTWORK_SHAPES.categoryIcon}
+            cutout
+            prompt={{
+              kind: "category",
+              subject: `${name.en ?? ""} (Christmas)`.trim(),
+            }}
+            disabled={pending}
+          />
+        </Field>
+      ) : null}
 
       <div className="flex flex-col gap-4 rounded-lg border border-line p-4">
         <Switch

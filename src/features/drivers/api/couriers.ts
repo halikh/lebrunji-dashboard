@@ -256,6 +256,8 @@ export async function fetchDispatches(
          order_dispatches ( id, courier_id, dispatched_at, couriers ( name ) ) )`,
     )
     .eq("courier_id", courierId)
+    // Not a shop an amendment took off the order (app 0289).
+    .is("orders.order_stores.removed_at", null)
     .order("dispatched_at", { ascending: false })
     .limit(limit);
 

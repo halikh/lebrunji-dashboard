@@ -20,21 +20,53 @@ import { localizedOrNull, type Localized } from "@/lib/validation";
  * dashboard's — so bundles are listed and edited here, on their own tab.
  */
 
+/**
+ * One answer fixed on a dish in a bundle — "Small" on the pizza (app `0291`).
+ * The team picks it; the customer does not.
+ */
+export type BundleChoice = {
+  id: string;
+  name: string;
+  /** Its brand price, minor units of the shop's currency. */
+  price: number;
+  /**
+   * The answer and its question both switched on. One that is not takes the
+   * bundle out of the app (`bundle_is_sellable`), as a dish switched off does.
+   */
+  isActive: boolean;
+};
+
 /** One dish inside a bundle. */
 export type BundleItem = {
+  /**
+   * The row's own key in the editor. Not the dish: the same dish may be in a
+   * bundle twice, made two ways — a small pizza and a large one (`0291`).
+   */
+  key: string;
   menuItemId: string;
   /** Its name, for the row and the picker. */
   label: string;
   /** Its brand price, minor units of the shop's currency. */
   price: number;
   quantity: number;
+  /** The answers fixed on it, in its own question order. */
+  choices: BundleChoice[];
+  /** The dish itself switched on and not archived, whatever its answers. */
+  dishOnSale: boolean;
   /**
-   * Switched on and not archived. A bundle holding a dish that is not is
-   * refused by `bundle_is_sellable` everywhere a customer could meet it, so
-   * the screens say so rather than calling the bundle Live.
+   * Switched on and not archived, and every fixed answer still on. A bundle
+   * holding a dish that is not is refused by `bundle_is_sellable` everywhere
+   * a customer could meet it, so the screens say so rather than calling the
+   * bundle Live.
    */
   onSale: boolean;
 };
+
+/** "Pizza (Small, Extra cheese)" — a dish with its fixed answers, as the app names it. */
+export function itemLabel(item: Pick<BundleItem, "label" | "choices">): string {
+  if (item.choices.length === 0) return item.label;
+  return `${item.label} (${item.choices.map((choice) => choice.name).join(", ")})`;
+}
 
 export type Bundle = {
   id: string;
@@ -63,14 +95,16 @@ export type BundleDraft = {
   isActive: boolean;
   startsAt: string | null;
   endsAt: string | null;
-  items: { menuItemId: string; quantity: number }[];
+  items: { menuItemId: string; quantity: number; optionIds: string[] }[];
 };
 
 const COLUMNS = `id, store_id, name, description, image_url, price, is_active,
    starts_at, ends_at, sort_order,
    stores ( name, currency_code ),
-   bundle_items!bundle_items_bundle_id_fkey ( menu_item_id, quantity, sort_order,
-     dish:menu_items!bundle_items_menu_item_id_fkey ( name, price, is_active, deleted_at ) )`;
+   bundle_items!bundle_items_bundle_id_fkey ( id, menu_item_id, quantity, sort_order,
+     dish:menu_items!bundle_items_menu_item_id_fkey ( name, price, is_active, deleted_at ),
+     bundle_item_options ( item_options ( id, name, price, is_active, sort_order,
+       option_groups ( is_active, sort_order ) ) ) )`;
 
 /**
  * Every live bundle, every shop — or those matching a term.
@@ -129,25 +163,71 @@ export function toBundle(row: Record<string, unknown>): Bundle {
           ((a.sort_order as number | null) ?? 0) -
           ((b.sort_order as number | null) ?? 0),
       )
-      .map((link) => {
+      .map((link, index) => {
         const dish = firstOf(link.dish);
+        const choices = toChoices(link.bundle_item_options);
+        // No row at all reads as off sale: the app would not find it either.
+        const dishOnSale = Boolean(dish?.is_active) && dish?.deleted_at == null;
         return {
+          key: (link.id as string | undefined) ?? `row-${index}`,
           menuItemId: link.menu_item_id as string,
           label: dish ? pickLocalized((dish.name as Localized) ?? {}) : "",
           price: (dish?.price as number | null) ?? 0,
           quantity: (link.quantity as number | null) ?? 1,
-          // No row at all reads as off sale: the app would not find it either.
-          onSale: Boolean(dish?.is_active) && dish?.deleted_at == null,
+          choices,
+          dishOnSale,
+          onSale: dishOnSale && choices.every((choice) => choice.isActive),
         };
       }),
   };
 }
 
-/** What the dishes inside cost one by one — the figure the app strikes through. */
-export function separatePrice(
-  items: readonly { price: number; quantity: number }[],
+/**
+ * A bundle row's fixed answers, in the order the customer's sheet would ask
+ * them: the question's place, then the answer's. The link's own position on
+ * the dish is not in this read; the app's reader uses it, and a question
+ * placed differently on one dish only changes the order the names are listed.
+ */
+function toChoices(value: unknown): BundleChoice[] {
+  const rows = Array.isArray(value) ? (value as Record<string, unknown>[]) : [];
+  return rows
+    .map((row) => firstOf(row.item_options))
+    .filter((option): option is Record<string, unknown> => option !== null)
+    .map((option) => {
+      const group = firstOf(option.option_groups);
+      return {
+        choice: {
+          id: option.id as string,
+          name: pickLocalized((option.name as Localized) ?? {}),
+          price: (option.price as number | null) ?? 0,
+          isActive: Boolean(option.is_active) && Boolean(group?.is_active),
+        },
+        groupOrder: (group?.sort_order as number | null) ?? 0,
+        order: (option.sort_order as number | null) ?? 0,
+      };
+    })
+    .sort((a, b) => a.groupOrder - b.groupOrder || a.order - b.order)
+    .map((entry) => entry.choice);
+}
+
+/** One row's price with its fixed answers — what the basket would charge for it. */
+export function itemUnitPrice(
+  item: Pick<BundleItem, "price" | "choices">,
 ): number {
-  return items.reduce((sum, item) => sum + item.price * item.quantity, 0);
+  return item.choices.reduce((sum, choice) => sum + choice.price, item.price);
+}
+
+/**
+ * What the dishes inside cost one by one, made the way the bundle says — the
+ * figure the app strikes through (`api_v1_branch_bundles`' `separatePrice`).
+ */
+export function separatePrice(
+  items: readonly Pick<BundleItem, "price" | "quantity" | "choices">[],
+): number {
+  return items.reduce(
+    (sum, item) => sum + itemUnitPrice(item) * item.quantity,
+    0,
+  );
 }
 
 /**
@@ -289,6 +369,7 @@ async function setBundleItems(
     p_items: items.map((item) => ({
       menuItemId: item.menuItemId,
       quantity: item.quantity,
+      optionIds: item.optionIds,
     })),
   });
   if (error) throw new Error(friendly(error.message, error));
@@ -383,6 +464,20 @@ export function friendly(
 ): string {
   const step = priceStepRefusal(error);
   if (step) return step;
+  // `api_v1_set_bundle_items` refusing a dish's fixed answers (`0291`), read
+  // off the code and the reason, never the words.
+  if (error?.code === "BCHOI") {
+    switch (error.details) {
+      case "twice":
+        return t("bundles.dishTwice");
+      case "offered":
+        return t("bundles.choiceNotOffered");
+      case "many":
+        return t("bundles.choiceTooMany");
+      case "required":
+        return t("bundles.choiceRequired");
+    }
+  }
   if (message.includes("menu_items_window_ordered")) {
     return t("bundles.windowBackwards");
   }

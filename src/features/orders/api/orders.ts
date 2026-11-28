@@ -43,9 +43,9 @@ export type OrderStore = {
    */
   branchName: string | null;
   /**
-   * That branch's written address — on a chain, what tells two places of the
-   * same name apart for an operator and a driver. Null under the same rule as
-   * `branchName`, or when the branch has none.
+   * That branch's written address — what tells two places of the same name
+   * apart for an operator and a driver. Null when the branch has none, or the
+   * portion predates branches.
    */
   branchAddress: string | null;
   /**
@@ -356,10 +356,10 @@ export async function fetchOrders(options: {
   // is, because `toOrder` resolves the rate its figures are read at and the
   // queue and the panel must not disagree about that.
   const embed = filterSlugs
-    ? `order_stores!inner ( id, store_id, subtotal, status, step,
+    ? `order_stores!inner ( id, store_id, subtotal, status, step, removed_at,
          branches ( id, name, address ),
          stores ( name, exchange_rate, branches ( id, deleted_at ) ) )`
-    : `order_stores ( id, store_id, subtotal, status, step,
+    : `order_stores ( id, store_id, subtotal, status, step, removed_at,
          branches ( id, name, address ),
          stores ( name, exchange_rate, branches ( id, deleted_at ) ) )`;
 
@@ -380,6 +380,11 @@ export async function fetchOrders(options: {
     .limit(limit);
 
   if (before) query = query.lt("placed_at", before);
+
+  // A shop an amendment took off the order (app 0289) is a cancelled
+  // portion that is no longer part of it: never listed, never counted, so an
+  // order that lost its bakery does not turn up under Cancelled.
+  query = query.is("order_stores.removed_at", null);
 
   if (filterSlugs) {
     query = query.in("order_stores.step", filterSlugs);
@@ -430,7 +435,7 @@ export async function fetchOrder(
        users:user_id ( name, phone ),
        addresses:address_id ( latitude, longitude ),
        order_dispatches ( dispatched_at, couriers ( name ) ),
-       order_stores ( id, store_id, subtotal, status, step,
+       order_stores ( id, store_id, subtotal, status, step, removed_at,
          order_store_earnings ( model, commission_percent, sales, store_due, earning ),
          branches ( id, name, address, latitude, longitude, branch_contacts ( whatsapp_phone ) ),
          stores ( name, image_url, exchange_rate,
@@ -440,11 +445,14 @@ export async function fetchOrder(
            second_unit_price, second_options_price,
            size_quantity, size_unit,
            fulfilled_quantity, replaces_line_id, amendment_reason,
+           bundle_contents,
            menu_items ( image_url ),
            order_line_store_prices ( store_unit_price, store_options_price ),
            order_line_options ( name, item_options ( name ) ) ) )`,
     )
     .eq("id", id)
+    // Not the shops an amendment removed (app 0289) — see `fetchOrders`.
+    .is("order_stores.removed_at", null)
     .single();
 
   if (error) throw new Error(`Could not read order: ${error.message}`);
@@ -487,9 +495,20 @@ export async function fetchOrder(
         // on the line, as the dish's own name always was. Today's option name
         // only for a row that somehow has no snapshot: a choice renamed since
         // would otherwise rewrite what the customer picked.
-        options: optionNames(line, locale),
+        //
+        // A bundle's dishes first, as ordered — "2× Pizza (Small)" (app
+        // `0204`, with the answers fixed on them since `0291`) — then the
+        // choices made on it. It is what the shop is told to make, so the
+        // driver's message carries them too.
+        options: [
+          ...bundleContentNames(line, locale),
+          ...optionNames(line, locale),
+        ],
         nameAr: localized(line.name, "ar"),
-        optionsAr: optionNames(line, "ar"),
+        optionsAr: [
+          ...bundleContentNames(line, "ar"),
+          ...optionNames(line, "ar"),
+        ],
       });
     }
   }
@@ -531,6 +550,7 @@ export async function fetchStatusCounts(
           head: true,
         })
         .is("deleted_at", null)
+        .is("order_stores.removed_at", null)
         .eq("order_stores.step", slug);
 
       if (since) query = query.gte("placed_at", since);
@@ -753,6 +773,27 @@ function localized(value: unknown, locale: string): string {
   return "";
 }
 
+/**
+ * A bundle line's dishes as they were when ordered, in one language — the
+ * snapshot `order_lines.bundle_contents` keeps, never today's bundle. Empty
+ * for a dish.
+ */
+function bundleContentNames(
+  line: Record<string, unknown>,
+  locale: string,
+): string[] {
+  const contents = Array.isArray(line.bundle_contents)
+    ? (line.bundle_contents as Record<string, unknown>[])
+    : [];
+  return contents
+    .map((content) => {
+      const name = localized(content.name, locale).trim();
+      const quantity = (content.quantity as number | null) ?? 1;
+      return name && quantity > 1 ? `${quantity}× ${name}` : name;
+    })
+    .filter(Boolean);
+}
+
 /** A line's chosen options, each by its snapshot, in one language. */
 function optionNames(line: Record<string, unknown>, locale: string): string[] {
   return asArray(line.order_line_options).map(
@@ -856,12 +897,14 @@ function branchNameOf(
   return localized(branch.name, locale) || null;
 }
 
-/** The branch's address, under the same rule as its name. */
+/**
+ * The branch's written address — always, not only on a chain: every shop name
+ * in the dashboard has its address under it (user, 2026-11-26).
+ */
 function branchAddressOf(
   portion: Record<string, unknown>,
   locale: string,
 ): string | null {
-  if (branchNameOf(portion, locale) === null) return null;
   const branch = asRecord(portion.branches);
   return localized(branch?.address, locale) || null;
 }
@@ -880,8 +923,8 @@ export function placeName(
 }
 
 /**
- * One place on one line, for a list: the name, then the branch's address on
- * a chain — "Khalifeh Al Men3em Chicken, Hamra, Bliss Street".
+ * One place on one line, for a list: the name, then the branch's address —
+ * "Khalifeh Al Men3em Chicken, Hamra, Bliss Street".
  */
 export function placeLine(
   store: Pick<OrderStore, "storeName" | "branchName" | "branchAddress">,
@@ -1028,6 +1071,7 @@ export async function fetchLiveOrderCount(): Promise<number> {
       head: true,
     })
     .is("deleted_at", null)
+    .is("order_stores.removed_at", null)
     .in("order_stores.step", liveStatusSlugs());
 
   if (error) throw new Error(`Could not count live orders: ${error.message}`);

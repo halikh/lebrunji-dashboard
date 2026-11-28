@@ -67,7 +67,7 @@ export function PricingScreen() {
       <div className={cx(tab !== "delivery" && "hidden")}>
         <DeliveryTab extraDraft={extraDraft} />
       </div>
-      <div className={cx("max-w-3xl", tab !== "extra" && "hidden")}>
+      <div className={cx(tab !== "extra" && "hidden")}>
         <ExtraShopTab extraDraft={extraDraft} onExtraChange={setExtraDraft} />
       </div>
       <div className={cx(tab !== "rate" && "hidden")}>

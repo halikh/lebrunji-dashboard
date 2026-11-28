@@ -37,6 +37,7 @@ import { useArchiveStore, useStore, useUpdateStore } from "../use-stores";
 import { useNow } from "./hours";
 import { nextChangeAt, shopChange } from "./next-change";
 import { StatusLine, useDescribeChange } from "./open-status";
+import { ShopAddress } from "./shop-address";
 import { ShopArchiveTab } from "./shop-archive-tab";
 import { ShopBranchesTab } from "./branches-tab";
 import { ShopDetailsTab } from "./shop-details-tab";
@@ -274,6 +275,7 @@ function ShopHeader({ store }: { store: Store }) {
               </Badge>
             )}
           </div>
+          <ShopAddress addresses={store.addresses} className="text-[13px]" />
           <ShopFacts store={store} />
           <OpenInApp store={store} />
         </div>

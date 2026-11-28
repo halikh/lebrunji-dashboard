@@ -4,19 +4,20 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   AlertTriangle,
   ArrowRight,
-  Ban,
-  Info,
   Minus,
   Plus,
+  Store,
+  Trash2,
   Undo2,
+  X,
 } from "lucide-react";
 import { useState } from "react";
 
 import {
+  Badge,
   Button,
   Dialog,
   Field,
-  Segmented,
   Textarea,
   Thumb,
   cx,
@@ -27,6 +28,9 @@ import {
   useGuardedAction,
   useUnsavedChanges,
 } from "@/components/unsaved-changes";
+import { fetchStoreOptions } from "@/features/catalog/api/stores";
+import { ShopAddress } from "@/features/catalog/shops/shop-address";
+import { ShopSelect } from "@/features/catalog/shops/shop-select";
 import { useMenu } from "@/features/catalog/use-menu";
 import { useItemOptionGroups } from "@/features/catalog/use-options";
 import { Price } from "@/features/reference/price";
@@ -38,6 +42,7 @@ import { itemUnit, linePrice } from "@/lib/units";
 import {
   amendOrder,
   previewAmendment,
+  type Addition,
   type Amendment,
   type LineChange,
   type Substitution,
@@ -49,40 +54,32 @@ import { OrderRefusal } from "./api/refusal";
 import { orderKeys } from "./use-orders";
 
 /**
- * Changing an order after the customer has been rung.
+ * Editing an order after the customer has been rung.
  *
- * ## The order is not cancelled, and that is the whole point
+ * ## It looks like the receipt, and every line has − and +
  *
- * A dish is out of stock. Cancel would throw away the rest of the basket, the
- * other shop's share and the customer's place in the queue over one missing
- * item. The operator rings, the customer agrees to go without it or take
- * something else, and this is where that conversation is recorded.
+ * The operator is on the phone saying "make it three", "drop the fries",
+ * "add a Pepsi from the bakery". So the form is the receipt itself, grouped by
+ * shop, and each line carries one stepper. Down is fewer — zero is none of
+ * it, and on a line of the customer's a dish to send instead can be picked.
+ * Up past what was ordered is more of the same (app `0289` writes the extra
+ * as an added line of its own; the installed apps read a count past the order
+ * as "Only N available"). **Add item** finds any dish in any shop.
  *
- * ## One click for the common case
+ * ## Shops come and go, and delivery follows them
  *
- * Almost every call is "they are out of the kibbeh". So each line starts as a
- * plain receipt row with one button, **Can't send**, and that click alone
- * records the line as not coming. Only a line that has been marked opens up
- * for more: "only some of it" with a stepper, and an optional dish to send
- * instead. Untouched lines stay out of the way.
- *
- * Underneath it is still a quantity, and the reason follows from the number —
- * fewer is **short**, none is **out of stock**. Nothing counts *up*: adding to
- * an order is a different act with different consent, and migration 0082 says
- * so.
+ * **Remove shop** brings every line of a shop to zero, and the shop leaves
+ * the order. A dish from a shop not on the order brings that shop in, on the
+ * branch checkout would have picked. Either way the database prices delivery
+ * again for the new route (`0289`) and the footer shows the new fee — free
+ * delivery stays free.
  *
  * ## The new total is the database's, and it is on screen before Save
  *
- * The operator is on the phone saying "so it comes to X instead", and X has to
- * be true. Every change is sent to `api_v1_preview_amendment` (`0233`), which
- * runs the amendment and rolls it back — branch prices, conversion at the
- * shop's rate and `line_price` all live there. Working it out here was QA-012:
- * a substitute at the brand's price in the wrong currency, read down the phone.
- *
- * The changes, in words, and the before → after sit right above Save, so
- * what the operator reads out is what they are looking at when they press it.
- * There is no second "are you sure" dialog: it repeated the same summary one
- * click later, and was the step operators found most tedious.
+ * Every change is sent to `api_v1_preview_amendment` (`0233`), which runs the
+ * amendment and rolls it back — branch prices, conversion, the route and
+ * `line_price` all live there (QA-012). The changes, in words, and the
+ * before → after sit right above Save.
  */
 export function AmendDialog({
   order,
@@ -97,34 +94,27 @@ export function AmendDialog({
   const queryClient = useQueryClient();
   const guarded = useGuardedAction();
 
-  /** Line id → how many are coming. Absent means unchanged. */
+  /** Line id → how many it should be. Absent means as it stands. */
   const [counts, setCounts] = useState<Record<string, number>>({});
   /** Line id → the dish sent instead, and its name for the summary. */
   const [swaps, setSwaps] = useState<
     Record<string, { id: string; name: string }>
   >({});
-  /**
-   * Line id → the choices made on the substitute. Beside the swap rather than
-   * inside it, so changing the dish clears them in one place: an option
-   * belongs to one dish (0074), and choices carried across would be refused.
-   */
+  /** Line id → the choices made on the substitute (an option is one dish's). */
   const [swapOptions, setSwapOptions] = useState<Record<string, string[]>>({});
+  /** Dishes put on the order in this form, not yet saved. */
+  const [adds, setAdds] = useState<NewLine[]>([]);
+  const [adding, setAdding] = useState(false);
   const [note, setNote] = useState("");
 
   /**
-   * The total this form was opened against, held for the life of the form.
-   * State, not the prop: realtime refetches the order under an open form, and
-   * a prop would quietly move the baseline to whatever somebody else saved —
-   * the very change `p_expected_total` exists to catch.
+   * The total this form was opened against, held for the life of the form —
+   * realtime refetches the order under it, and a prop would move the
+   * baseline to whatever somebody else saved (`p_expected_total`).
    */
   const [openedAt] = useState(order.total);
 
-  /**
-   * How many amendments the order had when this form opened — the version
-   * `p_expected_amendments` checks (`0175`); two amendments can round to the
-   * same lira total. Read fresh (`gcTime: 0`) and frozen the first time it
-   * arrives, adjusted during render so no frame has it known but not held.
-   */
+  /** The amendment count when the form opened — `p_expected_amendments`. */
   const seen = useQuery({
     queryKey: [...orderKeys.amendments(order.id), "count"],
     queryFn: () => countAmendments(order.id),
@@ -135,64 +125,36 @@ export function AmendDialog({
     setAmendmentsAtOpen(seen.data);
   }
 
+  // A line that already has a substitute is history: the function refuses a
+  // count on it (LINEX), since it would charge beside its replacement.
+  const replaced = new Set(
+    lines.map((line) => line.replacesLineId).filter(Boolean),
+  );
+  const editable = (line: OrderLine) => !replaced.has(line.id);
+
+  const amendment = buildAmendment({
+    order,
+    lines: lines.filter(editable),
+    counts,
+    swaps,
+    swapOptions,
+    adds,
+    expectedTotal: openedAt,
+    expectedAmendments: amendmentsAtOpen,
+  });
   const touched =
-    Object.keys(counts).length > 0 || Object.keys(swaps).length > 0;
-  // `swapOptions` is left out: it cannot be set without a swap.
+    amendment.changes.length > 0 ||
+    amendment.substitutions.length > 0 ||
+    amendment.additions.length > 0;
   useUnsavedChanges(touched || note.trim() !== "");
 
-  // A line that is itself an earlier amendment's result is shown on the
-  // receipt but not offered here; nor is a line that already has a substitute
-  // (0175) — the function refuses it (LINEX), since a count beside its
-  // replacement would charge for both.
-  const editable = lines.filter(
-    (line) =>
-      line.amendmentReason === null &&
-      !lines.some((other) => other.replacesLineId === line.id),
-  );
-
-  // One description of the change, for the preview and the save alike — so
-  // the total read out is the total of exactly what gets saved.
-  const amendment: Amendment = {
-    orderId: order.id,
-    changes: Object.entries(counts).map(([lineId, quantity]): LineChange => ({
-      lineId,
-      fulfilledQuantity: quantity,
-      reason: quantity === 0 ? "out_of_stock" : "short",
-    })),
-    substitutions: Object.entries(swaps).map(
-      ([replacesLineId, swap]): Substitution => {
-        const original = lines.find((line) => line.id === replacesLineId);
-        const ordered = original?.quantity ?? 1;
-        const coming = counts[replacesLineId] ?? ordered;
-        return {
-          replacesLineId,
-          menuItemId: swap.id,
-          // The substitute covers what is **missing**, not the whole line —
-          // sending the ordered quantity billed both halves of a partial swap.
-          quantity: Math.max(ordered - coming, 1),
-          optionIds: swapOptions[replacesLineId] ?? [],
-        };
-      },
-    ),
-    expectedTotal: openedAt,
-    // Null only when the count could not be read; the total check then
-    // stands alone, as it did before `0175`.
-    expectedAmendments: amendmentsAtOpen,
-  };
-
-  /**
-   * What the order comes to with these changes, from the function itself.
-   * Keyed on the change, so going back to an earlier state is answered from
-   * cache; the last answer stays on screen, dimmed, while the next is fetched.
-   * Not retried — a refusal is an answer. Waits for the amendment count so it
-   * checks the same version the save will.
-   */
   const preview = useQuery({
     queryKey: [
       ...orderKeys.amendments(order.id),
       "preview",
       amendment.changes,
       amendment.substitutions,
+      amendment.additions,
       openedAt,
       amendmentsAtOpen,
     ],
@@ -211,15 +173,12 @@ export function AmendDialog({
       onClose();
     },
     onError: (error) => {
-      // Whatever the refusal, the receipt behind this form may be out of date.
       void queryClient.invalidateQueries({ queryKey: orderKeys.all });
       toast.danger(
         error instanceof Error ? error.message : t("common.somethingWentWrong"),
       );
-      // The refusals that mean *this form* is stale: somebody else amended it
-      // (`MOVED`), a line was already replaced (`LINEX`), or it has left the
-      // kitchen (`23514`). Saving again would be refused the same way, so it
-      // closes; anything else — a dropped connection — stays open to retry.
+      // Stale form: somebody else amended it, a line was replaced, or it has
+      // left the kitchen. Saving again would be refused the same way.
       if (
         error instanceof OrderRefusal &&
         (error.code === "MOVED" ||
@@ -231,41 +190,47 @@ export function AmendDialog({
     },
   });
 
-  // Untouched, the order as it stands. Touched, the function's answer — and
-  // nothing until there is one: a figure for an unpriced change is a guess.
   const figures = touched ? preview.data : order;
   const total = figures?.total ?? null;
   const rounding = figures ? roundingOf(figures) : 0;
   const stale = touched && (preview.isFetching || preview.isError);
+  const newDelivery =
+    touched && preview.data && preview.data.deliveryFee !== order.deliveryFee
+      ? preview.data
+      : null;
+  const canSave =
+    touched && !seen.isPending && !preview.isFetching && !preview.isError;
 
-  // Not until the amendment count is in, nor while the total is still being
-  // asked for — Save is pressed after reading it out. A refused preview
-  // leaves Save on, so its refusal closes a stale form as before.
-  const canSave = touched && !seen.isPending && !preview.isFetching;
+  const summary = describe(lines, counts, swaps, adds);
 
-  /** What is changing, line by line, for the confirmation. */
-  const summary = editable.flatMap((line) => {
-    const count = counts[line.id];
-    const swap = swaps[line.id];
-    const out: string[] = [];
-    if (count !== undefined && count !== line.quantity) {
-      out.push(
-        count === 0
-          ? t("amend.summaryNone", { name: line.name })
-          : t("amend.summaryShort", {
-              name: line.name,
-              from: unitLabel(line, line.quantity),
-              to: unitLabel(line, count),
-            }),
-      );
-    }
-    if (swap) {
-      out.push(
-        t("amend.summarySwap", { name: swap.name, original: line.name }),
-      );
-    }
-    return out;
-  });
+  const clearSwap = (lineId: string) => {
+    setSwaps((all) => without(all, lineId));
+    setSwapOptions((all) => without(all, lineId));
+  };
+  const setCount = (line: OrderLine, next: number) => {
+    const current = coming(line);
+    setCounts((all) =>
+      next === current ? without(all, line.id) : { ...all, [line.id]: next },
+    );
+    // Nothing missing, nothing to substitute: a swap left behind would still
+    // be charged.
+    if (next >= current) clearSwap(line.id);
+  };
+  const changeAdd = (key: string, next: NewLine | null) =>
+    setAdds((all) =>
+      next === null
+        ? all.filter((one) => one.key !== key)
+        : all.map((one) => (one.key === key ? next : one)),
+    );
+
+  // Shops this form is bringing in, after the order's own.
+  const newShops = [
+    ...new Map(
+      adds
+        .filter((one) => !order.stores.some((s) => s.storeId === one.storeId))
+        .map((one) => [one.storeId, one.storeName]),
+    ),
+  ];
 
   const close = guarded(onClose);
 
@@ -280,25 +245,60 @@ export function AmendDialog({
         <>
           <div className="flex basis-full flex-col gap-2 pb-1">
             {summary.length > 0 && (
-              // What is being changed, in the words the operator says down
-              // the phone — right above the total and Save.
               <ul className="flex list-disc flex-col gap-0.5 ps-5 text-[13px] text-ink-2">
                 {summary.map((one) => (
                   <li key={one}>{one}</li>
                 ))}
               </ul>
             )}
-            <Totals
-              order={order}
-              before={order.total}
-              after={touched ? total : null}
-              stale={stale}
-              pending={preview.isFetching}
-            />
+            {touched ? (
+              <Totals
+                order={order}
+                before={order.total}
+                after={total}
+                stale={stale}
+                pending={preview.isFetching}
+              />
+            ) : (
+              // Nothing changed yet: the total as it stands, not an empty
+              // before → after.
+              <div className="flex items-baseline justify-between gap-4 text-[13.5px] text-ink-2">
+                <span>{t("amend.currentTotal")}</span>
+                <Price
+                  value={order.total}
+                  code={order.currencyCode}
+                  shopRate={order.shopRate}
+                  align="end"
+                  className="font-medium text-ink"
+                />
+              </div>
+            )}
+            {newDelivery && (
+              // The route changed (a shop in or out), so delivery was priced
+              // again — said, because it is the part nobody touched.
+              <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 text-[12.5px] text-ink-3">
+                <span>{t("amend.deliveryRepriced")}</span>
+                <span className="flex items-baseline gap-1.5">
+                  <Price
+                    value={order.deliveryFee}
+                    code={order.currencyCode}
+                    shopRate={order.shopRate}
+                    className="line-through"
+                  />
+                  <ArrowRight className="size-3 self-center rtl:rotate-180" />
+                  <Price
+                    value={newDelivery.deliveryFee}
+                    code={order.currencyCode}
+                    shopRate={order.shopRate}
+                    className="font-medium text-ink-2"
+                  />
+                  {newDelivery.discount > 0 && (
+                    <span>{t("amend.stillFree")}</span>
+                  )}
+                </span>
+              </div>
+            )}
             {touched && rounding !== 0 && (
-              // The receipt's rounding line, so the new total reads as the
-              // lines plus the cash step rather than a figure that does not
-              // add up.
               <div className="flex items-baseline justify-between gap-4 text-[12.5px] text-ink-3">
                 <span>{t("orders.rounding")}</span>
                 <Price
@@ -310,7 +310,6 @@ export function AmendDialog({
               </div>
             )}
             {touched && preview.isError && (
-              // The refusal Save would get, while the form can still change.
               <p
                 role="alert"
                 className="flex items-start gap-1.5 text-[13px] text-danger-ink"
@@ -319,10 +318,6 @@ export function AmendDialog({
                 {preview.error.message}
               </p>
             )}
-            <p className="flex items-center gap-1.5 text-[12.5px] text-ink-3">
-              <Info className="size-3.5 shrink-0" />
-              {t("amend.feesStand")}
-            </p>
           </div>
           <Button variant="secondary" onClick={close}>
             {t("common.cancel")}
@@ -339,85 +334,156 @@ export function AmendDialog({
       }
     >
       <div className="flex flex-col gap-6">
-        {editable.length === 0 && (
-          <p className="rounded-md border border-line bg-subtle px-3 py-2.5 text-[13px] text-ink-2">
-            {t("amend.nothingLeft")}
-          </p>
-        )}
-
-        {/* Grouped under the shop, as the receipt is. "We are out of the
-            kibbeh" is a fact about one kitchen, and a flat list leaves the
-            operator working out which shop they are on the phone to. */}
         {order.stores.map((store) => {
-          const own = editable.filter((line) => line.orderStoreId === store.id);
-          if (own.length === 0) return null;
+          const own = lines.filter((line) => line.orderStoreId === store.id);
+          const ownAdds = adds.filter((one) => one.storeId === store.storeId);
+          const live = own.filter(editable);
+          const removing =
+            live.some((line) => coming(line) > 0) &&
+            live.every((line) => (counts[line.id] ?? coming(line)) === 0) &&
+            ownAdds.length === 0;
 
           return (
-            <section key={store.id} className="flex flex-col gap-2.5">
-              <h3 className="flex items-center gap-2.5 text-[14px] font-semibold text-ink">
+            <section key={store.id} className="flex flex-col gap-2">
+              <div className="flex items-center gap-2.5">
                 <Thumb src={store.storeImageUrl} size={24} alt="" />
-                <PlaceName store={store} />
-              </h3>
-              {own.map((line) => (
-                <AmendLine
-                  key={line.id}
-                  line={line}
-                  storeId={store.storeId}
-                  currencyCode={order.currencyCode}
-                  shopRate={order.shopRate}
-                  count={counts[line.id] ?? line.quantity}
-                  onCount={(next) => {
-                    const full = next >= line.quantity;
-                    setCounts((current) => {
-                      const updated = { ...current };
-                      // Back to what was ordered is no change at all — so
-                      // the form is not dirty, and nothing is sent for it.
-                      if (full) delete updated[line.id];
-                      else updated[line.id] = next;
-                      return updated;
-                    });
-                    // Nothing missing, nothing to substitute: the picker is
-                    // gone, and a swap left behind it would still be charged.
-                    if (full) {
-                      setSwaps((current) => {
-                        const updated = { ...current };
-                        delete updated[line.id];
-                        return updated;
-                      });
-                      setSwapOptions((current) => {
-                        const updated = { ...current };
-                        delete updated[line.id];
-                        return updated;
-                      });
+                <h3
+                  className={cx(
+                    "min-w-0 flex-1 truncate text-[14px] font-semibold text-ink",
+                    removing && "text-ink-4 line-through",
+                  )}
+                >
+                  <PlaceName store={store} />
+                </h3>
+                {removing ? (
+                  <>
+                    <Badge tone="danger">{t("amend.shopLeaves")}</Badge>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      onClick={() =>
+                        setCounts((all) => {
+                          const updated = { ...all };
+                          for (const line of live) delete updated[line.id];
+                          return updated;
+                        })
+                      }
+                    >
+                      <Undo2 />
+                      {t("amend.undo")}
+                    </Button>
+                  </>
+                ) : (
+                  // Only with another shop to keep: taking the last one off
+                  // is Cancel, which the database refuses here (`EMPTY`).
+                  order.stores.length + newShops.length > 1 && (
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      className="text-danger-ink"
+                      onClick={() => {
+                        setCounts((all) => {
+                          const updated = { ...all };
+                          for (const line of live) updated[line.id] = 0;
+                          return updated;
+                        });
+                        for (const line of live) clearSwap(line.id);
+                        setAdds((all) =>
+                          all.filter((one) => one.storeId !== store.storeId),
+                        );
+                      }}
+                    >
+                      <Trash2 />
+                      {t("amend.removeShop")}
+                    </Button>
+                  )
+                )}
+              </div>
+
+              {own.map((line) =>
+                editable(line) ? (
+                  <LineRow
+                    key={line.id}
+                    line={line}
+                    storeId={store.storeId}
+                    currencyCode={order.currencyCode}
+                    shopRate={order.shopRate}
+                    count={counts[line.id] ?? coming(line)}
+                    onCount={(next) => setCount(line, next)}
+                    swap={swaps[line.id]?.id ?? null}
+                    onSwap={(dish) => {
+                      setSwaps((all) =>
+                        dish
+                          ? { ...all, [line.id]: dish }
+                          : without(all, line.id),
+                      );
+                      setSwapOptions((all) => without(all, line.id));
+                    }}
+                    options={swapOptions[line.id] ?? []}
+                    onOptions={(ids) =>
+                      setSwapOptions((all) => ({ ...all, [line.id]: ids }))
                     }
-                  }}
-                  swap={swaps[line.id]?.id ?? null}
-                  onSwap={(dish) => {
-                    setSwaps((current) => {
-                      const next = { ...current };
-                      if (dish) next[line.id] = dish;
-                      else delete next[line.id];
-                      return next;
-                    });
-                    // Choices belong to the dish they were made on.
-                    setSwapOptions((current) => {
-                      const next = { ...current };
-                      delete next[line.id];
-                      return next;
-                    });
-                  }}
-                  options={swapOptions[line.id] ?? []}
-                  onOptions={(ids) =>
-                    setSwapOptions((current) => ({
-                      ...current,
-                      [line.id]: ids,
-                    }))
-                  }
+                  />
+                ) : (
+                  <ReplacedRow key={line.id} line={line} />
+                ),
+              )}
+              {ownAdds.map((one) => (
+                <NewLineRow
+                  key={one.key}
+                  line={one}
+                  onChange={(next) => changeAdd(one.key, next)}
                 />
               ))}
             </section>
           );
         })}
+
+        {newShops.map(([storeId, storeName]) => (
+          <section key={storeId} className="flex flex-col gap-2">
+            <div className="flex items-center gap-2.5">
+              <span className="grid size-6 place-items-center rounded-md bg-accent-soft text-accent-ink">
+                <Store className="size-3.5" />
+              </span>
+              <span className="flex min-w-0 flex-1 flex-col">
+                <h3 className="truncate text-[14px] font-semibold text-ink">
+                  {storeName}
+                </h3>
+                <ShopAddress storeId={storeId} />
+              </span>
+              <Badge tone="success">{t("amend.shopJoins")}</Badge>
+            </div>
+            {adds
+              .filter((one) => one.storeId === storeId)
+              .map((one) => (
+                <NewLineRow
+                  key={one.key}
+                  line={one}
+                  onChange={(next) => changeAdd(one.key, next)}
+                />
+              ))}
+          </section>
+        ))}
+
+        {adding ? (
+          <AddItemPanel
+            defaultStoreId={order.stores[0]?.storeId ?? ""}
+            onCancel={() => setAdding(false)}
+            onAdd={(line) => {
+              setAdds((all) => [...all, line]);
+              setAdding(false);
+            }}
+          />
+        ) : (
+          <Button
+            variant="secondary"
+            className="self-start"
+            onClick={() => setAdding(true)}
+          >
+            <Plus />
+            {t("amend.addItem")}
+          </Button>
+        )}
 
         {touched && (
           <Field
@@ -440,6 +506,156 @@ export function AmendDialog({
       </div>
     </Dialog>
   );
+}
+
+/** A dish put on the order in this form. */
+type NewLine = {
+  key: string;
+  storeId: string;
+  storeName: string;
+  menuItemId: string;
+  name: string;
+  imageUrl: string | null;
+  optionIds: string[];
+  optionNames: string[];
+  quantity: number;
+};
+
+/** The record without one key. */
+function without<T>(record: Record<string, T>, key: string): Record<string, T> {
+  const next = { ...record };
+  delete next[key];
+  return next;
+}
+
+/** How many of a line are coming as the order stands. */
+function coming(line: OrderLine): number {
+  return line.fulfilledQuantity ?? line.quantity;
+}
+
+/** A line we put there — added or a substitute — rather than the customer. */
+function isOurs(line: OrderLine): boolean {
+  return (
+    line.amendmentReason === "added" || line.amendmentReason === "substitute"
+  );
+}
+
+/**
+ * The form's state as one amendment — for the preview and the save alike, so
+ * the total read out is the total of exactly what gets saved.
+ */
+function buildAmendment(input: {
+  order: Order;
+  lines: OrderLine[];
+  counts: Record<string, number>;
+  swaps: Record<string, { id: string; name: string }>;
+  swapOptions: Record<string, string[]>;
+  adds: NewLine[];
+  expectedTotal: number;
+  expectedAmendments: number | null;
+}): Amendment {
+  const changes: LineChange[] = [];
+  const additions: Addition[] = [];
+
+  for (const line of input.lines) {
+    const target = input.counts[line.id];
+    if (target === undefined) continue;
+
+    if (isOurs(line)) {
+      // Ours: the count is its quantity, and zero removes it.
+      changes.push({
+        lineId: line.id,
+        fulfilledQuantity: target,
+        reason: "short",
+      });
+      continue;
+    }
+    // The customer's: up to what they ordered here, the rest as more of it.
+    const kept = Math.min(target, line.quantity);
+    if (kept !== coming(line)) {
+      changes.push({
+        lineId: line.id,
+        fulfilledQuantity: kept,
+        reason: kept === 0 ? "out_of_stock" : "short",
+      });
+    }
+    if (target > line.quantity) {
+      additions.push({ likeLineId: line.id, quantity: target - line.quantity });
+    }
+  }
+
+  const substitutions = Object.entries(input.swaps).map(
+    ([replacesLineId, swap]): Substitution => {
+      const original = input.lines.find((line) => line.id === replacesLineId);
+      const had = original ? coming(original) : 1;
+      const now = input.counts[replacesLineId] ?? had;
+      return {
+        replacesLineId,
+        menuItemId: swap.id,
+        // What is missing, not the whole line.
+        quantity: Math.max(had - now, 1),
+        optionIds: input.swapOptions[replacesLineId] ?? [],
+      };
+    },
+  );
+
+  for (const one of input.adds) {
+    additions.push({
+      storeId: one.storeId,
+      menuItemId: one.menuItemId,
+      quantity: one.quantity,
+      optionIds: one.optionIds,
+    });
+  }
+
+  return {
+    orderId: input.order.id,
+    changes,
+    substitutions,
+    additions,
+    expectedTotal: input.expectedTotal,
+    expectedAmendments: input.expectedAmendments,
+  };
+}
+
+/** What is changing, line by line, in the words said down the phone. */
+function describe(
+  lines: OrderLine[],
+  counts: Record<string, number>,
+  swaps: Record<string, { id: string; name: string }>,
+  adds: NewLine[],
+): string[] {
+  const out: string[] = [];
+  for (const line of lines) {
+    const target = counts[line.id];
+    if (target !== undefined) {
+      const from = coming(line);
+      const params = {
+        name: line.name,
+        from: unitLabel(line, from),
+        to: unitLabel(line, target),
+      };
+      if (target === 0) out.push(t("amend.summaryNone", { name: line.name }));
+      else if (target > from) out.push(t("amend.summaryMore", params));
+      else out.push(t("amend.summaryShort", params));
+    }
+    const swap = swaps[line.id];
+    if (swap) {
+      out.push(
+        t("amend.summarySwap", { name: swap.name, original: line.name }),
+      );
+    }
+  }
+  for (const one of adds) {
+    out.push(
+      t("amend.summaryAdd", {
+        count: one.quantity,
+        name: one.name,
+        shop: one.storeName,
+      }),
+    );
+  }
+  return out;
 }
 
 /**
@@ -498,9 +714,7 @@ function Totals({
           {t("amend.newTotal")}
         </span>
         {after === null ? (
-          <span className="text-[13.5px] text-ink-3">
-            {pending ? t("amend.pricing") : t("amend.unchanged")}
-          </span>
+          <span className="text-[13.5px] text-ink-3">{t("amend.pricing")}</span>
         ) : (
           <>
             {money(after, "text-[18px] font-semibold text-ink")}
@@ -521,15 +735,52 @@ function Totals({
   );
 }
 
-/**
- * One line, and what is happening to it.
- *
- * Untouched, it is a receipt row with one button. Marked, it opens a panel:
- * none or only some, and what to send instead. The substitute picker lives
- * only there — offering to replace a line coming in full is the sort of
- * control used by accident precisely because it is always there.
- */
-function AmendLine({
+/** − n + — the numbers are a handful and the operator is holding a phone. */
+function Stepper({
+  value,
+  min,
+  max,
+  onChange,
+  label,
+}: {
+  value: number;
+  min: number;
+  max: number;
+  onChange: (next: number) => void;
+  label: string;
+}) {
+  return (
+    <div className="flex items-center gap-1" role="group">
+      <Button
+        size="icon-sm"
+        variant="secondary"
+        aria-label={t("amend.fewer")}
+        disabled={value <= min}
+        onClick={() => onChange(value - 1)}
+      >
+        <Minus />
+      </Button>
+      <span
+        className="min-w-8 text-center text-[13.5px] font-semibold tabular-nums text-ink"
+        aria-live="polite"
+      >
+        {label}
+      </span>
+      <Button
+        size="icon-sm"
+        variant="secondary"
+        aria-label={t("amend.more")}
+        disabled={value >= max}
+        onClick={() => onChange(value + 1)}
+      >
+        <Plus />
+      </Button>
+    </div>
+  );
+}
+
+/** One line already on the order, and what is happening to it. */
+function LineRow({
   line,
   storeId,
   currencyCode,
@@ -544,7 +795,6 @@ function AmendLine({
   line: OrderLine;
   storeId: string;
   currencyCode: string;
-  /** The rate this order reads at — see `Order.shopRate`. */
   shopRate: number | null;
   count: number;
   onCount: (next: number) => void;
@@ -553,16 +803,15 @@ function AmendLine({
   options: string[];
   onOptions: (ids: string[]) => void;
 }) {
+  const had = coming(line);
+  const fewer = count < had;
+  const more = count > had;
+  const gone = count === 0;
+  // A substitute is picked only for what a customer's line is short of.
+  const canSwap = fewer && !isOurs(line);
   const menu = useMenu(storeId);
-  // Only for the dish actually chosen; disabled on a null id.
-  const groups = useItemOptionGroups(swap);
-  const short = count < line.quantity;
-  const counted = itemUnit(line)?.step == null;
-  // "Only some" means nothing when one was ordered: it is all or none.
-  const canSplit = line.quantity > 1;
+  const groups = useItemOptionGroups(canSwap ? swap : null);
 
-  // Flattened across sections — the operator is looking for a dish, not a
-  // heading — without the dish being replaced, which is no substitute.
   const dishes = (menu.data ?? [])
     .flatMap((section) => section.items)
     .filter((item) => item.isActive && item.id !== line.menuItemId)
@@ -572,49 +821,67 @@ function AmendLine({
     <div
       className={cx(
         "flex flex-col rounded-lg border transition-colors",
-        short ? "border-warning/40 bg-warning-soft/60" : "border-line",
+        fewer
+          ? "border-warning/40 bg-warning-soft/60"
+          : more
+            ? "border-success/40 bg-success-soft/50"
+            : "border-line",
       )}
     >
-      <div className="flex items-center gap-3 p-3">
-        {/* The picture, because a dish is recognised by it faster than by its
-            name. It dims when the line goes to zero. */}
+      <div className="flex flex-wrap items-center gap-3 p-3">
         <Thumb
           src={line.imageUrl}
           size={40}
           alt=""
-          className={cx(count === 0 && "opacity-40")}
+          className={cx(gone && "opacity-40")}
         />
-        <div className="flex min-w-0 flex-1 flex-col">
+        <div className="flex min-w-[160px] flex-1 flex-col">
           <span
             className={cx(
               "truncate text-[14px] font-medium text-ink",
-              count === 0 && "text-ink-4 line-through",
+              gone && "text-ink-4 line-through",
             )}
           >
-            <span className="tabular-nums text-ink-3">
-              {unitLabel(line, line.quantity)}
-            </span>{" "}
             {line.name}
           </span>
-          {short ? (
-            <span className="truncate text-[12.5px] font-medium text-warning-ink">
-              {count === 0
-                ? t("amend.notComing")
-                : t("amend.partComing", {
-                    count: unitLabel(line, count),
-                    ordered: unitLabel(line, line.quantity),
-                  })}
+          {(line.options.length > 0 || line.note) && (
+            <span className="truncate text-[12.5px] text-ink-3">
+              {[...line.options, line.note].filter(Boolean).join(", ")}
             </span>
-          ) : (
-            (line.options.length > 0 || line.note) && (
-              <span className="truncate text-[12.5px] text-ink-3">
-                {[...line.options, line.note].filter(Boolean).join(", ")}
-              </span>
-            )
+          )}
+          {line.amendmentReason === "added" && !fewer && !more && (
+            <span className="text-[12px] font-medium text-success-ink">
+              {t("amend.addedBadge")}
+            </span>
+          )}
+          {line.amendmentReason === "substitute" && !fewer && !more && (
+            <span className="text-[12px] font-medium text-ink-3">
+              {t("amend.sentInstead")}
+            </span>
+          )}
+          {(fewer || more) && (
+            <span
+              className={cx(
+                "text-[12px] font-medium",
+                fewer ? "text-warning-ink" : "text-success-ink",
+              )}
+            >
+              {gone
+                ? isOurs(line)
+                  ? t("amend.willBeRemoved")
+                  : t("amend.notComing")
+                : t("amend.wasCount", { count: unitLabel(line, had) })}
+            </span>
           )}
         </div>
+        <Stepper
+          value={count}
+          min={0}
+          max={isOurs(line) ? 50 : line.quantity + 50}
+          onChange={onCount}
+          label={count === 0 ? "0" : unitLabel(line, count)}
+        />
         <Price
-          // `linePrice` counts at least one; none coming costs nothing (`0269`).
           value={
             count > 0
               ? linePrice(
@@ -628,90 +895,16 @@ function AmendLine({
           code={currencyCode}
           shopRate={shopRate}
           align="end"
-          className="text-[13.5px] font-medium text-ink"
+          className="w-24 text-[13.5px] font-medium text-ink"
         />
-        {/* The one decision most calls need, one click away. Marking a line
-            means none of it is coming; the panel below refines that. */}
-        {short ? (
-          <Button
-            size="sm"
-            variant="ghost"
-            onClick={() => onCount(line.quantity)}
-          >
-            <Undo2 />
-            {t("amend.undo")}
-          </Button>
-        ) : (
-          <Button size="sm" variant="secondary" onClick={() => onCount(0)}>
-            <Ban />
-            {t("amend.cantSend")}
-          </Button>
-        )}
       </div>
 
-      {short && (
-        <div className="flex flex-col gap-3 border-t border-warning/30 px-3 pt-3 pb-3.5">
-          {canSplit && (
-            <div className="flex flex-wrap items-center gap-3">
-              <Segmented
-                size="sm"
-                value={count === 0 ? "none" : "some"}
-                onChange={(key) =>
-                  onCount(key === "none" ? 0 : line.quantity - 1)
-                }
-                items={[
-                  { key: "none", label: t("amend.noneLeft") },
-                  { key: "some", label: t("amend.someLeft") },
-                ]}
-              />
-              {count > 0 && (
-                // A stepper, not a number field: the numbers are a handful,
-                // the operator is holding a phone, and a field that scrolls
-                // past a value is the one input this screen must not have.
-                <div className="flex items-center gap-2">
-                  <Button
-                    size="icon-sm"
-                    variant="secondary"
-                    aria-label={t("amend.fewer")}
-                    disabled={count <= 1}
-                    onClick={() => onCount(count - 1)}
-                  >
-                    <Minus />
-                  </Button>
-                  <span
-                    className={cx(
-                      "text-center text-[13.5px] font-medium tabular-nums text-ink",
-                      counted ? "min-w-6" : "min-w-12",
-                    )}
-                    aria-live="polite"
-                  >
-                    {unitLabel(line, count)}
-                  </span>
-                  <Button
-                    size="icon-sm"
-                    variant="secondary"
-                    aria-label={t("amend.more")}
-                    disabled={count >= line.quantity - 1}
-                    onClick={() => onCount(count + 1)}
-                  >
-                    <Plus />
-                  </Button>
-                  <span className="text-[12.5px] text-ink-3">
-                    {t("amend.ordered", {
-                      count: unitLabel(line, line.quantity),
-                    })}
-                  </span>
-                </div>
-              )}
-            </div>
-          )}
-
+      {canSwap && (
+        <div className="flex flex-col gap-2.5 border-t border-warning/30 px-3 pt-3 pb-3">
           <div className="flex flex-wrap items-center gap-2">
             <span className="shrink-0 text-[13px] font-medium text-ink-2">
               {t("amend.instead")}
             </span>
-            {/* No swap is the empty value: the placeholder, and what the
-                clear button goes back to. */}
             <Select
               aria-label={t("amend.instead")}
               className="min-w-[220px] flex-1"
@@ -728,71 +921,267 @@ function AmendLine({
               options={dishes}
             />
           </div>
+          {swap && (
+            <OptionChips
+              groups={groups.data ?? []}
+              value={options}
+              onChange={onOptions}
+            />
+          )}
         </div>
       )}
-      {/* The chosen dish's own questions. They matter for money as well as the
-          kitchen: an option carries a price, so a substitute recorded without
-          its extras is a total the customer never agreed to. Every group is
-          shown, required or not — the operator is reading them out. */}
-      {swap &&
-        (groups.data ?? [])
-          .filter((group) => group.isActive)
-          .map((group) => (
-            <div key={group.id} className="flex flex-col gap-1.5 px-3 pb-3.5">
-              <span className="text-[13px] font-medium text-ink">
-                {pickLocalized(group.title)}
-                {group.minSelections > 0 && (
-                  <span className="ps-2 text-[12px] font-normal text-ink-3">
-                    {t("amend.optionRequired")}
-                  </span>
-                )}
-              </span>
-              <div className="flex flex-wrap gap-1.5">
-                {group.options
-                  .filter((option) => option.isActive)
-                  .map((option) => {
-                    const on = options.includes(option.id);
-                    return (
-                      <button
-                        key={option.id}
-                        type="button"
-                        aria-pressed={on}
-                        onClick={() => {
-                          // `single` replaces the group's other choice;
-                          // `multi` toggles — the database's own rule.
-                          const others = options.filter(
-                            (id) =>
-                              !group.options.some(
-                                (sibling) => sibling.id === id,
-                              ),
-                          );
-                          const next =
-                            group.mode === "single"
-                              ? on
-                                ? others
-                                : [...others, option.id]
-                              : on
-                                ? options.filter((id) => id !== option.id)
-                                : [...options, option.id];
-                          onOptions(next);
-                        }}
-                        className={cx(
-                          "h-7 rounded-full border px-3 text-[12.5px] transition-colors",
-                          on
-                            ? "border-accent bg-accent-soft font-medium text-accent-ink"
-                            : "border-line-strong bg-surface text-ink-2 hover:bg-hover",
-                        )}
-                      >
-                        {/* No price on the chip: the catalogue's figure is the
-                            brand's, not this branch's nor in the order's money
-                            — QA-012 in small. The total moves instead. */}
-                        {pickLocalized(option.name)}
-                      </button>
-                    );
-                  })}
-              </div>
+    </div>
+  );
+}
+
+/** A line replaced earlier: shown for the record, not changeable. */
+function ReplacedRow({ line }: { line: OrderLine }) {
+  return (
+    <div className="flex items-center gap-3 rounded-lg border border-dashed border-line px-3 py-2 text-[13px] text-ink-4">
+      <span className="truncate line-through">{line.name}</span>
+      <span className="ms-auto shrink-0">{t("amend.alreadyReplaced")}</span>
+    </div>
+  );
+}
+
+/** A dish this form is putting on the order. */
+function NewLineRow({
+  line,
+  onChange,
+}: {
+  line: NewLine;
+  onChange: (next: NewLine | null) => void;
+}) {
+  return (
+    <div className="flex flex-wrap items-center gap-3 rounded-lg border border-success/40 bg-success-soft/50 p-3">
+      <Thumb src={line.imageUrl} size={40} alt="" />
+      <div className="flex min-w-[160px] flex-1 flex-col">
+        <span className="truncate text-[14px] font-medium text-ink">
+          {line.name}
+        </span>
+        {line.optionNames.length > 0 && (
+          <span className="truncate text-[12.5px] text-ink-3">
+            {line.optionNames.join(", ")}
+          </span>
+        )}
+        <span className="text-[12px] font-medium text-success-ink">
+          {t("amend.newLine")}
+        </span>
+      </div>
+      <Stepper
+        value={line.quantity}
+        min={1}
+        max={50}
+        onChange={(quantity) => onChange({ ...line, quantity })}
+        label={String(line.quantity)}
+      />
+      <Button
+        size="icon-sm"
+        variant="ghost"
+        aria-label={t("amend.removeLine")}
+        onClick={() => onChange(null)}
+      >
+        <X />
+      </Button>
+    </div>
+  );
+}
+
+/**
+ * Finding a dish to add: a shop (any shop — one not on the order joins it),
+ * then a dish from its menu, its choices, and how many. No price here: the
+ * catalogue's figure is the brand's, not the branch's nor in the order's
+ * money (QA-012). The total below moves instead.
+ */
+function AddItemPanel({
+  defaultStoreId,
+  onAdd,
+  onCancel,
+}: {
+  defaultStoreId: string;
+  onAdd: (line: NewLine) => void;
+  onCancel: () => void;
+}) {
+  const [storeId, setStoreId] = useState(defaultStoreId);
+  const [itemId, setItemId] = useState<string | null>(null);
+  const [optionIds, setOptionIds] = useState<string[]>([]);
+  const [quantity, setQuantity] = useState(1);
+
+  const menu = useMenu(storeId);
+  const groups = useItemOptionGroups(itemId);
+  const shop = useQuery({
+    queryKey: ["stores", "options", "byId", storeId],
+    queryFn: () => fetchStoreOptions([storeId]),
+    enabled: storeId !== "",
+  });
+
+  const items = (menu.data ?? [])
+    .flatMap((section) => section.items)
+    .filter((item) => item.isActive);
+  const item = items.find((one) => one.id === itemId) ?? null;
+  const live = (groups.data ?? []).filter((group) => group.isActive);
+  // Every required question answered, as the basket would insist.
+  const answered = live.every(
+    (group) =>
+      group.minSelections === 0 ||
+      group.options.filter((o) => optionIds.includes(o.id)).length >=
+        group.minSelections,
+  );
+
+  return (
+    <div className="flex flex-col gap-3 rounded-lg border border-accent/40 bg-accent-soft/30 p-3.5">
+      <div className="flex items-center justify-between">
+        <span className="text-[14px] font-semibold text-ink">
+          {t("amend.addItem")}
+        </span>
+        <Button
+          size="icon-sm"
+          variant="ghost"
+          aria-label={t("common.cancel")}
+          onClick={onCancel}
+        >
+          <X />
+        </Button>
+      </div>
+      <div className="grid gap-2.5 sm:grid-cols-2">
+        <ShopSelect
+          aria-label={t("amend.pickShop")}
+          value={storeId}
+          onChange={(id) => {
+            setStoreId(id);
+            setItemId(null);
+            setOptionIds([]);
+          }}
+        />
+        <Select
+          aria-label={t("amend.pickDish")}
+          value={itemId ?? ""}
+          disabled={!storeId || menu.isPending}
+          placeholder={
+            menu.isPending && storeId
+              ? t("common.loading")
+              : t("amend.pickDish")
+          }
+          onChange={(id) => {
+            setItemId(id || null);
+            setOptionIds([]);
+          }}
+          options={items.map((one) => ({
+            value: one.id,
+            label: pickLocalized(one.name),
+          }))}
+        />
+      </div>
+      {item && (
+        <OptionChips groups={live} value={optionIds} onChange={setOptionIds} />
+      )}
+      <div className="flex items-center justify-between gap-3">
+        <Stepper
+          value={quantity}
+          min={1}
+          max={50}
+          onChange={setQuantity}
+          label={String(quantity)}
+        />
+        <Button
+          variant="primary"
+          disabled={!item || !answered || groups.isPending}
+          onClick={() => {
+            if (!item) return;
+            onAdd({
+              key: `${item.id}:${Date.now()}`,
+              storeId,
+              storeName: shop.data?.[0] ? pickLocalized(shop.data[0].name) : "",
+              menuItemId: item.id,
+              name: pickLocalized(item.name),
+              imageUrl: item.imageUrl,
+              optionIds,
+              optionNames: live
+                .flatMap((group) => group.options)
+                .filter((o) => optionIds.includes(o.id))
+                .map((o) => pickLocalized(o.name)),
+              quantity,
+            });
+          }}
+        >
+          <Plus />
+          {t("amend.addToOrder")}
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+type Group = NonNullable<
+  ReturnType<typeof useItemOptionGroups>["data"]
+>[number];
+
+/**
+ * A dish's questions as chips. `single` replaces the group's other choice,
+ * `multi` toggles — the database's own rule. Every live group is shown,
+ * required or not: the operator is reading them out.
+ */
+function OptionChips({
+  groups,
+  value,
+  onChange,
+}: {
+  groups: Group[];
+  value: string[];
+  onChange: (ids: string[]) => void;
+}) {
+  return (
+    <div className="flex flex-col gap-2.5">
+      {groups
+        .filter((group) => group.isActive)
+        .map((group) => (
+          <div key={group.id} className="flex flex-col gap-1.5">
+            <span className="text-[13px] font-medium text-ink">
+              {pickLocalized(group.title)}
+              {group.minSelections > 0 && (
+                <span className="ps-2 text-[12px] font-normal text-ink-3">
+                  {t("amend.optionRequired")}
+                </span>
+              )}
+            </span>
+            <div className="flex flex-wrap gap-1.5">
+              {group.options
+                .filter((option) => option.isActive)
+                .map((option) => {
+                  const on = value.includes(option.id);
+                  return (
+                    <button
+                      key={option.id}
+                      type="button"
+                      aria-pressed={on}
+                      onClick={() => {
+                        const others = value.filter(
+                          (id) => !group.options.some((s) => s.id === id),
+                        );
+                        const next =
+                          group.mode === "single"
+                            ? on
+                              ? others
+                              : [...others, option.id]
+                            : on
+                              ? value.filter((id) => id !== option.id)
+                              : [...value, option.id];
+                        onChange(next);
+                      }}
+                      className={cx(
+                        "h-7 rounded-full border px-3 text-[12.5px] transition-colors",
+                        on
+                          ? "border-accent bg-accent-soft font-medium text-accent-ink"
+                          : "border-line-strong bg-surface text-ink-2 hover:bg-hover",
+                      )}
+                    >
+                      {pickLocalized(option.name)}
+                    </button>
+                  );
+                })}
             </div>
-          ))}
+          </div>
+        ))}
     </div>
   );
 }

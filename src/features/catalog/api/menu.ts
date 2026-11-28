@@ -535,6 +535,40 @@ export async function updateMenuItem(
   }
 }
 
+/**
+ * Hides every live dish in these sections — one section, or an aisle with its
+ * sub-aisles — in one statement. Returns how many it hid.
+ *
+ * ## Why one write, and why the filter is on the server
+ *
+ * The rows are chosen by the database at the moment of the write, not by the
+ * list on screen: a dish somebody added a minute ago in another tab is hidden
+ * too, because "hide everything in Breakfast" means everything. One statement
+ * also means all or nothing — never half a section off sale because the
+ * connection dropped on dish forty. The triggers behind a switch (the baskets
+ * that drop the dish, `0249`/`0250`, and the `catalogue` broadcast, `0252`)
+ * are per row, so they fire for each dish exactly as forty single switches
+ * would.
+ *
+ * Showing has no twin here on purpose: switching a dish on can be refused for
+ * that dish alone (a lira price still at 1 ل.ل, `0286`), and one refusal must
+ * not keep the rest of the section hidden. So showing goes dish by dish
+ * through `updateMenuItem`, where each refusal is named.
+ */
+export async function hideSectionItems(sectionIds: string[]): Promise<number> {
+  if (sectionIds.length === 0) return 0;
+  const { data, error } = await getClient()
+    .from("menu_items")
+    .update({ is_active: false })
+    .in("menu_section_id", sectionIds)
+    .eq("is_active", true)
+    .is("deleted_at", null)
+    .select("id");
+
+  if (error) throw new Error(friendly(error.message, error));
+  return data?.length ?? 0;
+}
+
 /** Soft, like everything with a `deleted_at`: order lines reference items. */
 export async function archiveMenuItem(id: string): Promise<void> {
   const { error } = await getClient()

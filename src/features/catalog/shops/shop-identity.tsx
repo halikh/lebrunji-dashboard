@@ -116,6 +116,11 @@ export function ShopFacts({ store }: { store: Store }) {
         <NoWhatsappWarning />
       )}
       {store.isFeatured && <Badge tone="info">{t("catalogue.featured")}</Badge>}
+      {store.isDemo && (
+        <Tooltip content={t("store.demoHint")}>
+          <Badge tone="warning">{t("store.demoBadge")}</Badge>
+        </Tooltip>
+      )}
     </div>
   );
 }

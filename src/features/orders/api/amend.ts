@@ -33,13 +33,15 @@ export type AmendmentReason =
   /** Swapped out; a substitute line points back at this one. */
   | "replaced"
   /** The line that arrived instead. */
-  | "substitute";
+  | "substitute"
+  /** Put on the order by phone after it was placed — app `0289`. */
+  | "added";
 
 export type LineChange = {
   lineId: string;
   /** How many are actually coming. `0` is "none of them". */
   fulfilledQuantity: number;
-  reason: Exclude<AmendmentReason, "replaced" | "substitute">;
+  reason: Exclude<AmendmentReason, "replaced" | "substitute" | "added">;
 };
 
 export type Substitution = {
@@ -59,6 +61,24 @@ export type Substitution = {
   optionIds: string[];
 };
 
+/**
+ * Something put on the order after it was placed — app `0289`.
+ *
+ * Either a dish from any shop (one not yet on the order joins on the branch
+ * checkout would have used, and delivery is priced again for the new route),
+ * or "more of that line": the same dish, choices and note, as a line of its
+ * own. Never a count past what was ordered — the installed apps read any
+ * fulfilled count as "Only N available".
+ */
+export type Addition =
+  | {
+      storeId: string;
+      menuItemId: string;
+      quantity: number;
+      optionIds: string[];
+    }
+  | { likeLineId: string; quantity: number };
+
 export type AmendedTotals = {
   subtotal: number;
   deliveryFee: number;
@@ -69,8 +89,15 @@ export type AmendedTotals = {
 /** What an amendment is: the counts set and the dishes sent instead. */
 export type Amendment = {
   orderId: string;
+  /**
+   * On a customer's line, how many of what they ordered are coming (up to
+   * what they ordered; back at it clears the change). On a line *we* put
+   * there — added or a substitute — its new quantity, and zero removes it.
+   * A shop left with nothing coming leaves the order (app `0289`).
+   */
   changes: LineChange[];
   substitutions: Substitution[];
+  additions: Addition[];
   /**
    * The order's total when the form was opened — `0173`.
    *
@@ -106,6 +133,16 @@ function changesPayload(input: Amendment) {
       quantity: swap.quantity,
       option_ids: swap.optionIds,
     })),
+    additions: input.additions.map((one) =>
+      "likeLineId" in one
+        ? { like_line_id: one.likeLineId, quantity: one.quantity }
+        : {
+            store_id: one.storeId,
+            menu_item_id: one.menuItemId,
+            quantity: one.quantity,
+            option_ids: one.optionIds,
+          },
+    ),
   };
 }
 

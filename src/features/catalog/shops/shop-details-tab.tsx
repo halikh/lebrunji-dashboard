@@ -141,6 +141,7 @@ function signature(
     store.categoryIds,
     store.currencyCode,
     store.isFeatured,
+    store.isDemo,
     store.menuLayout,
     store.exchangeRate,
     sole?.id ?? null,
@@ -200,6 +201,7 @@ function DetailsForm({
     otherCategoryIds: initialOthers,
     currencyCode: store.currencyCode,
     isFeatured: store.isFeatured,
+    isDemo: store.isDemo,
     menuLayout: store.menuLayout,
     rate: store.exchangeRate == null ? "" : String(store.exchangeRate),
     pin: pinText(sole),
@@ -223,6 +225,7 @@ function DetailsForm({
   );
   const [currencyCode, setCurrencyCode] = useState(initial.currencyCode);
   const [isFeatured, setIsFeatured] = useState(initial.isFeatured);
+  const [isDemo, setIsDemo] = useState(initial.isDemo);
   const [menuLayout, setMenuLayout] = useState<MenuLayout>(initial.menuLayout);
   // A string, like every number in a form here: `95000.` is valid halfway.
   const [rate, setRate] = useState(initial.rate);
@@ -245,6 +248,7 @@ function DetailsForm({
 
   const [errors, setErrors] = useState<Errors>({});
   const [confirmingCurrency, setConfirmingCurrency] = useState(false);
+  const [confirmingDemo, setConfirmingDemo] = useState(false);
 
   const current = {
     name,
@@ -253,6 +257,7 @@ function DetailsForm({
     otherCategoryIds,
     currencyCode,
     isFeatured,
+    isDemo,
     menuLayout,
     rate,
     pin,
@@ -358,6 +363,14 @@ function DetailsForm({
 
   function requestSave() {
     if (!check()) return;
+    // Turning a shop demo takes it from every customer at once, and out of
+    // their baskets, so it is said first. Turning it back is not: it only
+    // shows the shop again.
+    if (isDemo && !store.isDemo) setConfirmingDemo(true);
+    else proceed();
+  }
+
+  function proceed() {
     // Rewriting every price is the one change here that is hard to take back,
     // so it is said, with a real price, before it happens.
     if (currencyMoved) setConfirmingCurrency(true);
@@ -391,6 +404,7 @@ function DetailsForm({
     const imageMoved = imageUrl !== store.imageUrl;
     const categoryMoved = categoryId !== "" && categoryId !== store.categoryId;
     const featureMoved = isFeatured !== store.isFeatured;
+    const demoMoved = isDemo !== store.isDemo;
     const layoutMoved = menuLayout !== store.menuLayout;
     const nextCategoryIds = [
       categoryId || store.categoryId,
@@ -413,6 +427,7 @@ function DetailsForm({
       categoryMoved ||
       categoriesMoved ||
       featureMoved ||
+      demoMoved ||
       layoutMoved ||
       rateMoved;
 
@@ -444,6 +459,7 @@ function DetailsForm({
           ...(categoryMoved && { categoryId }),
           ...(categoriesMoved && { categoryIds: nextCategoryIds }),
           ...(featureMoved && { isFeatured }),
+          ...(demoMoved && { isDemo }),
           ...(layoutMoved && { menuLayout }),
           ...(rateMoved && { exchangeRate: nextRate }),
         },
@@ -509,6 +525,7 @@ function DetailsForm({
     setOtherCategoryIds(initial.otherCategoryIds);
     setCurrencyCode(initial.currencyCode);
     setIsFeatured(initial.isFeatured);
+    setIsDemo(initial.isDemo);
     setMenuLayout(initial.menuLayout);
     setRate(initial.rate);
     setMode("keep");
@@ -807,6 +824,14 @@ function DetailsForm({
                     : t("store.featuredHintOff")
                 }
               />
+              <Switch
+                checked={isDemo}
+                onCheckedChange={setIsDemo}
+                label={t("store.demo")}
+                description={
+                  isDemo ? t("store.demoHint") : t("store.demoHintOff")
+                }
+              />
               <Field
                 label={t("store.menuLayout")}
                 hint={
@@ -847,6 +872,15 @@ function DetailsForm({
           {t("store.save")}
         </Button>
       </SaveBar>
+
+      <ConfirmDialog
+        open={confirmingDemo}
+        onOpenChange={setConfirmingDemo}
+        title={t("store.demoConfirmTitle")}
+        description={t("store.demoConfirmBody")}
+        confirmLabel={t("store.demoConfirm")}
+        onConfirm={proceed}
+      />
 
       <ConfirmDialog
         open={confirmingCurrency}

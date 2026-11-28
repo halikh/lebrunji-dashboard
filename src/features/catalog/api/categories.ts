@@ -1,3 +1,4 @@
+import { isMissingColumn } from "@/features/settings/api/app-settings";
 import { PAGE } from "@/lib/limits";
 import { likeAny, searchTerm } from "@/lib/search";
 import { getClient } from "@/lib/supabase/client";
@@ -64,6 +65,15 @@ export type Category = {
    */
   iconUrl: string | null;
   /**
+   * Its picture while the app's Christmas edition is on (`0295`). Optional:
+   * null shows `iconUrl` at Christmas too. Uploaded once, so turning the
+   * edition on and off changes the whole category row without anybody
+   * re-uploading anything.
+   *
+   * `undefined` on a database without 0295, which hides the field.
+   */
+  christmasIconUrl: string | null | undefined;
+  /**
    * How many live shops are in this category.
    *
    * Read with the row rather than on demand, for the reason `archiveCategory`
@@ -98,8 +108,10 @@ export type Category = {
 // category this is, which is what `archiveCategory` refuses on.
 const COLUMNS = `id, slug, category_kind_id, name,
    is_active, has_menu_nav, sort_order,
-   icon_url,
+   icon_url, christmas_icon_url,
    stores!category_id ( count )`;
+/** Before 0295, so the list still opens on a database that has not had it. */
+const COLUMNS_BEFORE_0295 = COLUMNS.replace(", christmas_icon_url", "");
 
 /**
  * There is no picture, deliberately.
@@ -127,25 +139,39 @@ const COLUMNS = `id, slug, category_kind_id, name,
 export async function fetchCategories(
   search?: string | null,
 ): Promise<Category[]> {
-  let query = getClient()
-    .from("categories")
-    .select(COLUMNS)
-    .is("deleted_at", null)
-    // On the embed, not on this row — see `COLUMNS`.
-    .is("stores.deleted_at", null);
-
-  // `likeAny` rather than an interpolated string: a category called
-  // "Cafes, bakeries" would otherwise end the condition at the comma and the
-  // whole filter would be refused. See `lib/search.ts`.
   const term = searchTerm(search);
-  if (term) query = query.or(likeAny(["name->>en", "name->>ar", "slug"], term));
+  const read = (columns: string) => {
+    let query = getClient()
+      .from("categories")
+      .select(columns)
+      .is("deleted_at", null)
+      // On the embed, not on this row — see `COLUMNS`.
+      .is("stores.deleted_at", null);
 
-  const { data, error } = await query
-    .order("sort_order", { ascending: true })
-    // Capped, not paged — the order is `sort_order`, which an operator sets by
-    // dragging, and a position within a page is not a position on the home
-    // screen. `fetchStores` writes the argument out in full.
-    .limit(PAGE.cap);
+    // `likeAny` rather than an interpolated string: a category called
+    // "Cafes, bakeries" would otherwise end the condition at the comma and the
+    // whole filter would be refused. See `lib/search.ts`.
+    if (term) {
+      query = query.or(likeAny(["name->>en", "name->>ar", "slug"], term));
+    }
+
+    return (
+      query
+        .order("sort_order", { ascending: true })
+        // Capped, not paged — the order is `sort_order`, which an operator
+        // sets by dragging, and a position within a page is not a position on
+        // the home screen. `fetchStores` writes the argument out in full.
+        .limit(PAGE.cap)
+        .returns<Record<string, unknown>[]>()
+    );
+  };
+
+  let supportsChristmas = true;
+  let { data, error } = await read(COLUMNS);
+  if (error && isMissingColumn(error)) {
+    supportsChristmas = false;
+    ({ data, error } = await read(COLUMNS_BEFORE_0295));
+  }
 
   if (error) throw new Error(`Could not read the categories: ${error.message}`);
 
@@ -170,6 +196,9 @@ export async function fetchCategories(
     hasMenuNav: row.has_menu_nav as boolean,
     sortOrder: row.sort_order as number,
     iconUrl: (row.icon_url as string | null) ?? null,
+    christmasIconUrl: supportsChristmas
+      ? ((row.christmas_icon_url as string | null) ?? null)
+      : undefined,
     usedBy: countOf(row.stores),
     hidesShops: hides.get(row.id as string) ?? 0,
   }));
@@ -233,6 +262,11 @@ export type CategoryDraft = {
   hasMenuNav: boolean;
   /** Required — see `Category.iconUrl` and `requireIcon` below. */
   iconUrl: string | null;
+  /**
+   * Optional — see `Category.christmasIconUrl`. `undefined` is not sent, for
+   * a database without 0295.
+   */
+  christmasIconUrl?: string | null;
 };
 
 export async function createCategory(
@@ -249,6 +283,9 @@ export async function createCategory(
       is_active: draft.isActive,
       has_menu_nav: draft.hasMenuNav,
       icon_url: draft.iconUrl,
+      ...(draft.christmasIconUrl !== undefined && {
+        christmas_icon_url: blankToNull(draft.christmasIconUrl),
+      }),
       sort_order: sortOrder,
       // No `slug`: the trigger from migration 0071 derives one from the English
       // name and makes it unique, which a client cannot do without racing.
@@ -275,6 +312,9 @@ export async function updateCategory(
   if (patch.iconUrl !== undefined) {
     requireIcon(patch.iconUrl);
     row.icon_url = patch.iconUrl;
+  }
+  if (patch.christmasIconUrl !== undefined) {
+    row.christmas_icon_url = blankToNull(patch.christmasIconUrl);
   }
   if (patch.sortOrder !== undefined) row.sort_order = patch.sortOrder;
 
@@ -356,6 +396,11 @@ function requireIcon(iconUrl: string | null | undefined): void {
   if (!iconUrl || iconUrl.trim() === "") {
     throw new Error(t("categories.iconRequired"));
   }
+}
+
+/** Blank is "none", as the app reads it. */
+function blankToNull(url: string | null): string | null {
+  return url && url.trim() !== "" ? url : null;
 }
 
 /** Turns a constraint violation into a sentence the operator can act on. */

@@ -3,9 +3,9 @@ import { cx } from "@/components/ui";
 import { placeName, type OrderStore } from "./api/orders";
 
 /**
- * A shop's name on an order, with the branch's written address under it when
- * the shop has more than one place — the address is what tells "Khalifeh,
- * Hamra" from "Khalifeh, Hamra 2" for the operator and the driver.
+ * A shop's name on an order, with the branch's written address under it — the
+ * address is what tells "Khalifeh, Hamra" from "Khalifeh, Hamra 2" for the
+ * operator and the driver.
  */
 export function PlaceName({
   store,

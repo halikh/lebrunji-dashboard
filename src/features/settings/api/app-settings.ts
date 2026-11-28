@@ -383,3 +383,105 @@ export async function updateOrderingPause(next: OrderingPause): Promise<void> {
 
   if (error) throw new Error(error.message);
 }
+
+// ---------------------------------------------------------------------------
+// The Christmas edition (0290)
+// ---------------------------------------------------------------------------
+
+/**
+ * Whether the customer app wears its Christmas edition: the Santa hat on the
+ * character, snow, the Christmas wording. An update broadcasts `settings`
+ * (0256), so open phones change over within moments; a closed one starts in
+ * it next time. The app icon is not covered — that is a store build.
+ *
+ * `null` on a database without 0290, which hides the switch.
+ */
+export async function fetchChristmasEdition(): Promise<boolean | null> {
+  const { data, error } = await getClient()
+    .from("app_settings")
+    .select("christmas")
+    .single();
+
+  if (error) {
+    if (isMissingColumn(error)) return null;
+    throw new Error(`Could not read the settings: ${error.message}`);
+  }
+
+  return (data as Record<string, unknown>).christmas === true;
+}
+
+export async function updateChristmasEdition(on: boolean): Promise<void> {
+  const { error } = await getClient()
+    .from("app_settings")
+    .update({ christmas: on })
+    // The single row; see `updateAppSettings`.
+    .eq("id", true);
+
+  if (error) throw new Error(error.message);
+}
+
+// ---------------------------------------------------------------------------
+// The All tile's picture (0294)
+// ---------------------------------------------------------------------------
+
+/**
+ * The picture on the customer app's "All" tile, first in Home's category
+ * row. Every other tile is a category with its own icon; "All" is not a
+ * category, so its picture lives here. An update broadcasts `settings`
+ * (0256), so open phones show the new one within moments.
+ *
+ * `{ supported: false }` on a database without 0294, which hides the card.
+ */
+export type AllCategoriesIcon =
+  { supported: true; url: string | null } | { supported: false };
+
+/**
+ * Which of the All tile's two pictures: the everyday one (0294), or the one
+ * shown while the Christmas edition is on (0295). The Christmas one is
+ * optional; without it the everyday one shows at Christmas too.
+ */
+export type AllIconSeason = "normal" | "christmas";
+
+const ALL_ICON_COLUMN = {
+  normal: "all_categories_icon_url",
+  christmas: "all_categories_christmas_icon_url",
+} as const satisfies Record<AllIconSeason, string>;
+
+/** `{ supported: false }` before that picture's migration, hiding its card. */
+export async function fetchAllCategoriesIcon(
+  season: AllIconSeason = "normal",
+): Promise<AllCategoriesIcon> {
+  const column = ALL_ICON_COLUMN[season];
+  const { data, error } = await getClient()
+    .from("app_settings")
+    .select(column)
+    .single();
+
+  if (error) {
+    if (isMissingColumn(error)) return { supported: false };
+    throw new Error(`Could not read the settings: ${error.message}`);
+  }
+
+  const url = (data as Record<string, unknown>)[column];
+  return {
+    supported: true,
+    url: typeof url === "string" && url.trim() !== "" ? url : null,
+  };
+}
+
+/**
+ * Null clears it: the everyday picture then leaves an empty picture slot,
+ * the Christmas one leaves the everyday picture showing at Christmas.
+ */
+export async function updateAllCategoriesIcon(
+  url: string | null,
+  season: AllIconSeason = "normal",
+): Promise<void> {
+  const { error } = await getClient()
+    .from("app_settings")
+    .update({ [ALL_ICON_COLUMN[season]]: url })
+    // The single row; see `updateAppSettings`.
+    .eq("id", true);
+
+  if (error) throw new Error(error.message);
+}

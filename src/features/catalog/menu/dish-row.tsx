@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { displaySizeOf } from "@/lib/unit-label";
 import { useRouter } from "next/navigation";
-import { Archive, CopyPlus, MoreHorizontal, Pencil } from "lucide-react";
+import { Archive, Copy, MoreHorizontal, Pencil } from "lucide-react";
 import { useState, type HTMLAttributes, type ReactNode } from "react";
 
 import {
@@ -134,7 +134,7 @@ export function DishRow({
     },
     {
       label: t("menu.duplicate"),
-      icon: <CopyPlus />,
+      icon: <Copy />,
       onSelect: guarded(() =>
         router.push(duplicateDishHref(storeId, item.sectionId, item.id)),
       ),

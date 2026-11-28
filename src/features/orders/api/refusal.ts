@@ -95,6 +95,18 @@ function messageFor(
     // refuses rather than writing dollars as lira. Set the rate, then retry.
     case "NORAT":
       return t("amend.noRate");
+    // Adding a shop, or dropping one, re-prices delivery for the route
+    // (app 0289) — and refuses what checkout would refuse.
+    case "RANGE":
+      return t("amend.outOfRange");
+    case "ROUTE":
+      return t("amend.routeTooLong");
+    case "CLOSD":
+      return t("amend.shopClosed");
+    case "SHPIN":
+      return t("amend.shopNoPin");
+    case "NOPIN":
+      return t("amend.noDoorPin");
     // `check_violation`. From the amend function it is the order having left
     // the kitchen — or finished — while the form was open. A table CHECK says
     // "violates check constraint", and that is a different failure with a

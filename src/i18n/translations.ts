@@ -715,19 +715,33 @@ const en = {
    * unit" — and the screen should use the sentence they are already speaking.
    */
   amend: {
-    open: "Something missing?",
-    title: "Change {code}",
+    open: "Edit order",
+    title: "Edit {code}",
     blurb:
-      "Click Can't send on what the shop doesn't have, then ring the customer. They are charged the new total — the order keeps its place and its delivery.",
-    cantSend: "Can't send",
+      "Use − and + on any line, remove a shop, or add something from any shop. Save once the customer has agreed — the order keeps its place.",
     undo: "Undo",
-    noneLeft: "None of it",
-    someLeft: "Only some",
     fewer: "One fewer",
     more: "One more",
     notComing: "Not coming",
-    partComing: "Only {count} of {ordered} coming",
-    ordered: "of {count} ordered",
+    willBeRemoved: "Will be removed",
+    wasCount: "was {count}",
+    addedBadge: "Added after ordering",
+    sentInstead: "Sent instead",
+    alreadyReplaced: "Already replaced",
+    removeShop: "Remove shop",
+    // The shop has nothing left coming, so it leaves the order (app 0289).
+    shopLeaves: "Leaves the order",
+    shopJoins: "Joins the order",
+    addItem: "Add item",
+    pickShop: "Shop",
+    pickDish: "Choose a dish",
+    addToOrder: "Add to order",
+    newLine: "New",
+    removeLine: "Remove",
+    currentTotal: "Order total",
+    // A shop came in or went out, so delivery was priced for the new route.
+    deliveryRepriced: "Delivery, priced again for the new route",
+    stillFree: "(still free)",
     instead: "Send instead",
     nothing: "Nothing — just leave it out",
     // Marked on the group rather than enforced here: the operator is reading
@@ -741,9 +755,6 @@ const en = {
     newTotal: "New total",
     // In place of the total while the database works out the first one (0233).
     pricing: "Working it out…",
-    // Said before it is committed, because it is the surprising part: the
-    // customer's order shrank and their delivery fee did not.
-    feesStand: "Delivery and any discount stay as they were.",
     confirm: "Customer agreed — save",
     done: "{code} updated",
 
@@ -761,18 +772,27 @@ const en = {
     lineAlreadyChanged:
       "One of these lines was already replaced by an earlier change. The order has been reloaded — open it again.",
     // 0184: a substitute is held to the basket's caps.
-    tooMany: "A substitute can be at most 50 of one dish.",
-    tooHeavy: "A substitute can be at most {amount} of one dish.",
+    tooMany: "At most 50 of one dish can be on an order line.",
+    tooHeavy: "At most {amount} of one dish can be on an order line.",
     noRate:
       "The exchange rate this order needs is missing. Set it under Pricing, then try again.",
     tooLate:
       "This order can no longer be changed — it is on its way, delivered or cancelled.",
+    // 0289: adding a shop or dropping one re-prices delivery for the route.
+    outOfRange: "That shop is too far from this customer's address to deliver.",
+    routeTooLong:
+      "With these shops the delivery ride is too long for one driver. Remove a shop or pick another.",
+    shopClosed: "That shop is closed right now.",
+    shopNoPin:
+      "That shop has no pickup location on the map. Set its branch pin first.",
+    noDoorPin: "This order's address has no pin on the map.",
 
     // The before/after under the form, and the question Save asks.
     before: "Was",
-    unchanged: "Mark what can't be sent",
     summaryNone: "{name} — not coming",
     summaryShort: "{name} — {to} instead of {from}",
+    summaryMore: "{name} — {to} instead of {from}",
+    summaryAdd: "Add {count} × {name} ({shop})",
     summarySwap: "{name} sent instead of {original}",
     // Every line is already the result of an earlier change.
     nothingLeft:
@@ -931,6 +951,43 @@ const en = {
     latestVersionIos: "Newest iPhone version",
     latestVersionAndroid: "Newest Android version",
     latestVersionHint: "Like 1.4.0. Empty means no invitation.",
+
+    // The Christmas edition (0290).
+    christmasTitle: "Christmas edition",
+    christmasBlurb:
+      "Dresses the customer app for the holidays: LebRunji in a Santa hat, falling snow, and Christmas greetings. Open apps change within moments; no update is needed.",
+    christmasRow: "Show the Christmas edition",
+    christmasIconNote:
+      "The app icon is not included. It changes only with a new store release.",
+    christmasOn: "On",
+    christmasOff: "Off",
+    christmasOnTitle: "Turn on the Christmas edition?",
+    christmasOnBody:
+      "Every customer sees the Santa hat, the snow and the Christmas greetings within moments.",
+    christmasOnConfirm: "Turn on",
+    christmasOffTitle: "Turn off the Christmas edition?",
+    christmasOffBody:
+      "Every customer goes back to the everyday look within moments.",
+    christmasOffConfirm: "Turn off",
+    christmasOnDone: "Christmas edition is on",
+    christmasOffDone: "Christmas edition is off",
+
+    // The All tile's picture (0294).
+    allIconTitle: "“All” category picture",
+    allIconBlurb:
+      "The picture on the “All” tile, first in the category row on the app’s Home. Open apps show a new one within moments; no update is needed.",
+    allIconLabel: "Picture",
+    allIconHint:
+      "Same as a category icon: a square with a transparent background. Saved as soon as it is uploaded.",
+    allIconSaved: "“All” picture saved",
+    allIconRemoved: "“All” picture removed",
+    // Its Christmas picture (0295).
+    allIconChristmasLabel: "Christmas picture",
+    allIconChristmasHint:
+      "Optional. Shown instead while the Christmas edition is on; without one, the picture above shows at Christmas too.",
+    allIconChristmasSaved: "“All” Christmas picture saved",
+    allIconChristmasRemoved: "“All” Christmas picture removed",
+
     versionsTitle: "Oldest version still allowed",
     versionsBlurb:
       "Customers on an older version are stopped at an “Update the app” screen and cannot order until they update.",
@@ -1622,6 +1679,16 @@ const en = {
       "It leads the home screen, above the shops that are not featured.",
     featuredHintOff:
       "It appears in its category like any other shop. You can promote it later from the shops list.",
+    // A demo shop — `stores.is_demo`, 0292. For App Review's demo number.
+    demo: "Demo shop",
+    demoBadge: "Demo",
+    demoHint:
+      "Only the App Review demo number sees this shop and can order from it. Every other customer never sees it.",
+    demoHintOff: "Every customer sees this shop.",
+    demoConfirmTitle: "Make this a demo shop?",
+    demoConfirmBody:
+      "It disappears from the app for every customer except the App Review demo number, and leaves any basket it is in. Its orders already placed are not affected.",
+    demoConfirm: "Make it a demo shop",
     // How the app draws the shop's menu — `stores.menu_layout`, 0190/0191.
     // Chosen per shop: nothing infers it from the shop's categories.
     menuLayout: "Menu layout",
@@ -1901,6 +1968,10 @@ const en = {
     showSection: "Where it shows",
     icon: "Category icon",
     iconHint: "Shown beside this category's name in the app's category strip.",
+    // Optional (0295): the switch in Settings → Customer app picks it.
+    christmasIcon: "Christmas icon",
+    christmasIconHint:
+      "Optional. Shown instead while the Christmas edition is on (Settings → Customer app); without one, the icon above shows at Christmas too.",
     // Shown by the form and by the api, and for a refusal from the constraint
     // — so it says what to do, which is the same in all three cases. It reads
     // right on a legacy category opened without one, too.
@@ -3005,7 +3076,7 @@ const en = {
       "Off the menu: {dishes}. Show it again, or take it out of the bundle.",
     dishOffSale: "Off the menu",
     itemsOffSale:
-      "Customers can't see this bundle while a dish in it is hidden or archived on the menu. Show the dish again, or take it out of the bundle.",
+      "Customers can't see this bundle while a dish in it, or a choice picked for one, is hidden or archived. Show it again, or change the bundle.",
     startsOn: "Live from {when}",
     between: "{from} to {to}",
     until: "Until {to}",
@@ -3026,7 +3097,7 @@ const en = {
     itemsSection: "What's inside",
     pickDishes: "Dishes",
     pickDishesHint:
-      "At least two. Set how many of each next to it. Hidden dishes aren't listed.",
+      "At least two. Set how many of each, and how each is made: a dish's own choices, like its size, are picked here and fixed for the customer. Hidden dishes aren't listed.",
     pickDishesPlaceholder: "Search this shop's dishes",
     pickShopFirst: "Choose the shop first",
     itemsRequired:
@@ -3035,10 +3106,26 @@ const en = {
     quantityRange: "Each dish can be in a bundle 1 to 20 times.",
     sameShop: "Every dish in a bundle must come from the bundle's shop.",
     noNesting: "A bundle can't contain another bundle.",
-    dishTwice: "A dish is listed twice. Set its quantity instead.",
-    choicesTitle: "Choices",
+    dishTwice:
+      "A dish is listed twice with the same choices. Set its quantity instead.",
+    // A dish's own questions, answered by the team for the bundle (app 0291).
+    addDish: "Add a dish",
+    dishChoicesLoading: "Reading this dish's choices…",
+    dishChoicesFailed: "Couldn't read this dish's choices.",
+    choiceNoLongerOffered: "{name}, no longer offered",
+    choiceRequiredOf: "Pick {question} for {name}.",
+    choiceTooManyOf: "Pick at most {count} for {question} on {name}.",
+    choiceNotOfferedOf:
+      "{name} has a choice that's no longer offered. Pick another.",
+    choicesLoading: "Wait for every dish's choices to load, then save.",
+    choiceNotOffered:
+      "A dish has a choice it no longer offers. Pick another and save again.",
+    choiceTooMany: "A dish has too many choices picked for one question.",
+    choiceRequired: "A dish has a required question with nothing picked.",
+    choiceUpTo: "Up to {count}",
+    choicesTitle: "Customer's choices",
     choicesBody:
-      "Questions asked when a customer adds this bundle, like a dish's options. An answer's extra price is added to the bundle price.",
+      "Questions the customer answers when adding this bundle, like “Pick your drink”. An answer's extra price is added to the bundle price. How each dish inside is made is set under What's inside.",
     choicesNone: "None. It's added as it is.",
     choicesAdd: "Add choices",
     choicesChange: "Change",
@@ -3112,7 +3199,7 @@ const en = {
     reorderOffFiltered: "Show All and clear the search to reorder.",
     noneInFilter: "No bundle in this view",
     noneInFilterBody: "Try another tab, or clear the search.",
-    savePercent: "Save {percent}%",
+    saveAmount: "Save {amount}",
   },
   links: {
     label: "When tapped, go to",
@@ -4113,6 +4200,14 @@ const en = {
     bulkMoveHint:
       "They go to the end of that section, in the order they are in now.",
     bulkMoveConfirm: "Move dishes",
+    // A whole section at once, from its ⋯ — an aisle takes its sub-aisles.
+    sectionHideAll: "Hide all dishes",
+    sectionShowAll: "Show all dishes",
+    sectionHideAllTitle: "Hide all {count} dishes in {name}?",
+    sectionShowAllTitle: "Show all {count} hidden dishes in {name}?",
+    sectionHideAllConfirm: "Hide all",
+    sectionShowAllConfirm: "Show all",
+    sectionHidden: "{count} dishes hidden in {name}",
     // Duplicating — starts hidden, the way a copied product starts as a draft.
     duplicate: "Duplicate",
     pageDuplicateDescription: "A copy of {name}, in {section} at {shop}.",

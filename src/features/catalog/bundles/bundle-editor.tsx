@@ -1,6 +1,6 @@
 "use client";
 
-import { useQuery } from "@tanstack/react-query";
+import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -19,23 +19,26 @@ import { DateField } from "@/components/ui/date-field";
 import { ImageUploader } from "@/components/ui/image-uploader";
 import { LocalizedField } from "@/components/ui/localized-field";
 import { MoneyInput } from "@/components/ui/money-input";
-import { AsyncMultiSelect, type SelectOption } from "@/components/ui/select";
+import { AsyncSelect } from "@/components/ui/select";
 import { changed, useUnsavedChanges } from "@/components/unsaved-changes";
 import { useMoney } from "@/features/reference/use-currencies";
 import { useLanguages } from "@/features/reference/use-languages";
 import { pickLocalized } from "@/i18n/db-text";
 import { t } from "@/i18n/translations";
 import { BranchLabel } from "../shops/branch-label";
+import { ShopAddress } from "../shops/shop-address";
 import { TEXT } from "@/lib/limits";
 import { toMajor } from "@/lib/minor-units";
 import { validateLocalizedText, type Localized } from "@/lib/validation";
 
 import {
   fetchBundleBranchPrices,
+  itemUnitPrice,
   offSaleItems,
   searchBundleDishes,
   separatePrice,
   type Bundle,
+  type BundleChoice,
   type BundleDraft,
   type BundlePatch,
   type BundleItem,
@@ -47,7 +50,13 @@ import {
   usesMarkup,
 } from "../api/earnings";
 import { resolveBranchEntry, type MarkupEntry } from "../api/markup-price";
-import { fetchStoreQuestions, type StoreQuestion } from "../api/options";
+import {
+  fetchItemOptionGroups,
+  fetchStoreQuestions,
+  type ItemOption,
+  type OptionGroup,
+  type StoreQuestion,
+} from "../api/options";
 import {
   AsideCard,
   EditorLayout,
@@ -347,6 +356,58 @@ function Form({
   // never rendered.
   const seenPrices = useRef(new Map<string, number>());
 
+  // Each dish's own questions, once per dish however many rows hold it — what
+  // its rows' answers are picked from, and what Save checks them against.
+  const queryClient = useQueryClient();
+  const dishIds = [...new Set(items.map((item) => item.menuItemId))];
+  const dishQuestions = useQueries({
+    queries: dishIds.map((dishId) => ({
+      queryKey: optionKeys.item(dishId),
+      queryFn: () => fetchItemOptionGroups(dishId),
+    })),
+  });
+  const questionsOf = new Map(
+    dishIds.map((dishId, index) => [dishId, dishQuestions[index]]),
+  );
+  // A row added here gets a key of its own: the same dish can be in twice.
+  const nextKey = useRef(0);
+
+  async function addDish(dishId: string, label: string) {
+    const key = `new-${dishId}-${nextKey.current++}`;
+    setItems((current) => [
+      ...current,
+      {
+        key,
+        menuItemId: dishId,
+        label,
+        price: seenPrices.current.get(dishId) ?? 0,
+        quantity: 1,
+        choices: [],
+        dishOnSale: true,
+        onSale: true,
+      },
+    ]);
+    // Opened on the answers the dish's own sheet opens on, as a customer
+    // ordering it alone would get them — changed below if the bundle differs.
+    try {
+      const groups = await queryClient.fetchQuery({
+        queryKey: optionKeys.item(dishId),
+        queryFn: () => fetchItemOptionGroups(dishId),
+      });
+      const defaults = defaultChoices(groups);
+      if (defaults.length === 0) return;
+      setItems((current) =>
+        current.map((one) =>
+          one.key === key && one.choices.length === 0
+            ? { ...one, choices: defaults }
+            : one,
+        ),
+      );
+    } catch {
+      // The row says it could not read them; Save waits for them.
+    }
+  }
+
   const artworks = useArtworks();
   const linked = initial
     ? (artworks.data ?? []).filter(
@@ -362,7 +423,7 @@ function Form({
         description,
         imageUrl,
         price: sellPrice,
-        items: items.map((item) => [item.menuItemId, item.quantity]),
+        items: items.map(itemShape),
         isActive,
         startsAt,
         endsAt,
@@ -370,7 +431,7 @@ function Form({
       },
       {
         ...start,
-        items: start.items.map((item) => [item.menuItemId, item.quantity]),
+        items: start.items.map(itemShape),
         branchPrices: initialBranchPrices,
       },
     ) ||
@@ -395,7 +456,10 @@ function Form({
     const found = {
       store: storeId ? undefined : t("bundles.storeRequired"),
       name: nameCheck.ok ? undefined : t(nameCheck.key, nameCheck.params),
-      items: items.length < 2 ? t("bundles.itemsRequired") : undefined,
+      items:
+        items.length < 2
+          ? t("bundles.itemsRequired")
+          : choicesProblem(items, questionsOf),
       price:
         split.problem ??
         (sellPrice === null
@@ -454,12 +518,14 @@ function Form({
     const pairs = items.map((item) => ({
       menuItemId: item.menuItemId,
       quantity: item.quantity,
+      optionIds: item.choices.map((choice) => choice.id),
     }));
     // Only what this form changed, so saving a typo cannot put back a price
     // or a switch somebody else has set. The two dates are one check.
     const startPairs = start.items.map((item) => ({
       menuItemId: item.menuItemId,
       quantity: item.quantity,
+      optionIds: item.choices.map((choice) => choice.id),
     }));
     const patch = {
       ...(changed(name, start.name) && { name }),
@@ -509,11 +575,26 @@ function Form({
     </Field>
   );
 
-  function setQuantity(menuItemId: string, quantity: number) {
+  function setQuantity(key: string, quantity: number) {
     const next = Math.min(MAX_QUANTITY, Math.max(1, Math.round(quantity) || 1));
     setItems((current) =>
       current.map((one) =>
-        one.menuItemId === menuItemId ? { ...one, quantity: next } : one,
+        one.key === key ? { ...one, quantity: next } : one,
+      ),
+    );
+  }
+
+  function setChoices(key: string, choices: BundleChoice[]) {
+    setItems((current) =>
+      current.map((one) =>
+        one.key === key
+          ? {
+              ...one,
+              choices,
+              onSale:
+                one.dishOnSale && choices.every((choice) => choice.isActive),
+            }
+          : one,
       ),
     );
   }
@@ -525,7 +606,16 @@ function Form({
     <EditorLayout
       dirty={dirty}
       title={initial ? pickLocalized(initial.name) : t("bundles.add")}
-      description={initial ? initial.storeName : t("bundles.newDescription")}
+      description={
+        initial ? (
+          <>
+            {initial.storeName}
+            <ShopAddress storeId={initial.storeId} />
+          </>
+        ) : (
+          t("bundles.newDescription")
+        )
+      }
       meta={
         state ? (
           <Badge tone={BUNDLE_TONE[state]} dot>
@@ -745,28 +835,18 @@ function Form({
       >
         <Field label={t("bundles.pickDishes")} error={errors.items}>
           {(wiring) => (
-            <AsyncMultiSelect
+            // Adds a row each pick and stays empty, so the same dish can go in
+            // again to be made another way (`0291`).
+            <AsyncSelect
               {...wiring}
-              value={items.map((item) => ({
-                value: item.menuItemId,
-                label: item.label,
-              }))}
-              onChange={(next: SelectOption[]) =>
-                setItems((current) =>
-                  next.map(
-                    (option) =>
-                      current.find(
-                        (item) => item.menuItemId === option.value,
-                      ) ?? {
-                        menuItemId: option.value,
-                        label: option.label,
-                        price: seenPrices.current.get(option.value) ?? 0,
-                        quantity: 1,
-                        onSale: true,
-                      },
-                  ),
-                )
-              }
+              value=""
+              onChange={(dishId, option) => {
+                if (!dishId || !option) return;
+                void addDish(
+                  dishId,
+                  typeof option.label === "string" ? option.label : "",
+                );
+              }}
               loadOptions={async (input) => {
                 if (!storeId) return [];
                 const found = await searchBundleDishes(input, storeId);
@@ -778,7 +858,7 @@ function Form({
                   label: dish.label,
                 }));
               }}
-              placeholder={t("bundles.pickDishesPlaceholder")}
+              placeholder={t("bundles.addDish")}
               disabled={pending || !storeId}
               noOptionsMessage={(input) =>
                 !storeId
@@ -795,7 +875,7 @@ function Form({
           <ul className="divide-y divide-line overflow-hidden rounded-lg border border-line">
             {items.map((item) => (
               <li
-                key={item.menuItemId}
+                key={item.key}
                 className={cx(
                   "flex flex-wrap items-center gap-x-3 gap-y-2 px-3 py-2.5",
                   !item.onSale && "bg-warning-soft/60",
@@ -806,7 +886,7 @@ function Form({
                     {item.label}
                   </span>
                   <span className="text-[12.5px] text-ink-3 tabular-nums">
-                    {currencyCode ? money(item.price) : null}
+                    {currencyCode ? money(itemUnitPrice(item)) : null}
                     {!item.onSale && (
                       <span className="ms-2 font-medium text-warning-ink">
                         {t("bundles.dishOffSale")}
@@ -825,9 +905,7 @@ function Form({
                     size="icon-sm"
                     aria-label={t("bundles.fewer", { name: item.label })}
                     disabled={pending || item.quantity <= 1}
-                    onClick={() =>
-                      setQuantity(item.menuItemId, item.quantity - 1)
-                    }
+                    onClick={() => setQuantity(item.key, item.quantity - 1)}
                   >
                     <Minus />
                   </Button>
@@ -839,9 +917,7 @@ function Form({
                     size="icon-sm"
                     aria-label={t("bundles.more", { name: item.label })}
                     disabled={pending || item.quantity >= MAX_QUANTITY}
-                    onClick={() =>
-                      setQuantity(item.menuItemId, item.quantity + 1)
-                    }
+                    onClick={() => setQuantity(item.key, item.quantity + 1)}
                   >
                     <Plus />
                   </Button>
@@ -854,14 +930,21 @@ function Form({
                   disabled={pending}
                   onClick={() =>
                     setItems((current) =>
-                      current.filter(
-                        (one) => one.menuItemId !== item.menuItemId,
-                      ),
+                      current.filter((one) => one.key !== item.key),
                     )
                   }
                 >
                   <X />
                 </Button>
+
+                <DishChoices
+                  name={item.label}
+                  questions={questionsOf.get(item.menuItemId)}
+                  value={item.choices}
+                  onChange={(choices) => setChoices(item.key, choices)}
+                  money={currencyCode ? money : null}
+                  disabled={pending}
+                />
               </li>
             ))}
           </ul>
@@ -1037,6 +1120,253 @@ function Form({
         </Field>
       </Section>
     </EditorLayout>
+  );
+}
+
+/** What a row is, for "has anything changed": the dish, how many, how made. */
+function itemShape(item: BundleItem) {
+  return [
+    item.menuItemId,
+    item.quantity,
+    item.choices.map((choice) => choice.id).sort(),
+  ];
+}
+
+/** The questions a dish asks now — switched on, with something to pick. */
+function liveQuestions(groups: readonly OptionGroup[]): OptionGroup[] {
+  return groups
+    .filter((group) => group.isActive)
+    .map((group) => ({
+      ...group,
+      options: group.options.filter((option) => option.isActive),
+    }))
+    .filter((group) => group.options.length > 0);
+}
+
+function toChoice(option: ItemOption, groupActive: boolean): BundleChoice {
+  return {
+    id: option.id,
+    name: pickLocalized(option.name),
+    price: option.price,
+    isActive: option.isActive && groupActive,
+  };
+}
+
+/**
+ * The answers a dish's own sheet opens on — its defaults, one per
+ * single-answer question — for a dish just added to the bundle.
+ */
+function defaultChoices(groups: readonly OptionGroup[]): BundleChoice[] {
+  return liveQuestions(groups).flatMap((group) => {
+    const defaults = group.options.filter((option) => option.isDefault);
+    return (group.mode === "single" ? defaults.slice(0, 1) : defaults).map(
+      (option) => toChoice(option, true),
+    );
+  });
+}
+
+/** The ceiling the database holds a question to (`0291`, as `0169`). */
+function ceilingOf(group: OptionGroup): number {
+  return group.mode === "single"
+    ? 1
+    : (group.maxSelections ?? Number.POSITIVE_INFINITY);
+}
+
+/**
+ * Why the dishes' answers cannot be saved, or undefined — the rules
+ * `api_v1_set_bundle_items` refuses by, said before the round trip and naming
+ * the dish: every answer one the dish still offers, a required question
+ * answered, none answered past its ceiling, and no dish twice made the same
+ * way. Save waits for every dish's questions; it cannot check what it has not
+ * read.
+ */
+function choicesProblem(
+  items: readonly BundleItem[],
+  questionsOf: ReadonlyMap<
+    string,
+    { data?: OptionGroup[]; isError: boolean } | undefined
+  >,
+): string | undefined {
+  const seen = new Set<string>();
+  for (const item of items) {
+    const query = questionsOf.get(item.menuItemId);
+    if (query?.isError) return t("bundles.dishChoicesFailed");
+    if (!query?.data) return t("bundles.choicesLoading");
+
+    const live = liveQuestions(query.data);
+    const picked = new Set(item.choices.map((choice) => choice.id));
+    const offered = new Set(
+      live.flatMap((group) => group.options.map((option) => option.id)),
+    );
+    if ([...picked].some((id) => !offered.has(id))) {
+      return t("bundles.choiceNotOfferedOf", { name: item.label });
+    }
+    for (const group of live) {
+      const count = group.options.filter((option) =>
+        picked.has(option.id),
+      ).length;
+      const question = pickLocalized(group.title);
+      if (count > ceilingOf(group)) {
+        return t("bundles.choiceTooManyOf", {
+          count: ceilingOf(group),
+          question,
+          name: item.label,
+        });
+      }
+      if (count < group.minSelections) {
+        return t("bundles.choiceRequiredOf", { question, name: item.label });
+      }
+    }
+
+    const key = `${item.menuItemId}:${[...picked].sort().join(",")}`;
+    if (seen.has(key)) return t("bundles.dishTwice");
+    seen.add(key);
+  }
+  return undefined;
+}
+
+/**
+ * A dish's own questions, answered for the bundle — "Size: Small" on the
+ * pizza. Chips as the order editor draws them: a single-answer question
+ * replaces its answer, a multi one toggles. Every live question is shown, so
+ * nothing about how the dish is made is left unsaid.
+ *
+ * An answer saved before it was withdrawn stays on the row, marked, until it
+ * is taken off: it is what is keeping the bundle out of the app.
+ */
+function DishChoices({
+  name,
+  questions,
+  value,
+  onChange,
+  money,
+  disabled,
+}: {
+  name: string;
+  questions: { data?: OptionGroup[]; isError: boolean } | undefined;
+  value: BundleChoice[];
+  onChange: (choices: BundleChoice[]) => void;
+  money: ((minor: number) => string) | null;
+  disabled: boolean;
+}) {
+  if (questions?.isError) {
+    return (
+      <p className="basis-full text-[12.5px] text-danger-ink">
+        {t("bundles.dishChoicesFailed")}
+      </p>
+    );
+  }
+  if (!questions?.data) {
+    return (
+      <p className="basis-full text-[12.5px] text-ink-3">
+        {t("bundles.dishChoicesLoading")}
+      </p>
+    );
+  }
+
+  const live = liveQuestions(questions.data);
+  const offered = new Set(
+    live.flatMap((group) => group.options.map((option) => option.id)),
+  );
+  const stale = value.filter((choice) => !offered.has(choice.id));
+  if (live.length === 0 && stale.length === 0) return null;
+
+  const picked = new Set(value.map((choice) => choice.id));
+
+  /** The picked set, back in the dish's question order, stale ones last. */
+  function choose(ids: Set<string>) {
+    const ordered = live.flatMap((group) =>
+      group.options
+        .filter((option) => ids.has(option.id))
+        .map((option) => toChoice(option, true)),
+    );
+    onChange([...ordered, ...stale.filter((choice) => ids.has(choice.id))]);
+  }
+
+  return (
+    <div className="flex basis-full flex-col gap-2.5 border-t border-line pt-2.5">
+      {live.map((group) => {
+        const ids = new Set(group.options.map((option) => option.id));
+        return (
+          <div key={group.id} className="flex flex-col gap-1.5">
+            <span className="flex items-center gap-2 text-[12.5px] font-medium text-ink-2">
+              {pickLocalized(group.title)}
+              {group.minSelections > 0 ? (
+                <Badge tone="neutral">{t("bundles.questionRequired")}</Badge>
+              ) : group.mode === "multi" && group.maxSelections !== null ? (
+                <span className="font-normal text-ink-3">
+                  {t("bundles.choiceUpTo", { count: group.maxSelections })}
+                </span>
+              ) : null}
+            </span>
+            <div
+              role="group"
+              aria-label={`${name}: ${pickLocalized(group.title)}`}
+              className="flex flex-wrap gap-1.5"
+            >
+              {group.options.map((option) => {
+                const on = picked.has(option.id);
+                return (
+                  <button
+                    key={option.id}
+                    type="button"
+                    aria-pressed={on}
+                    disabled={disabled}
+                    onClick={() => {
+                      const next = new Set(picked);
+                      if (on) {
+                        next.delete(option.id);
+                      } else {
+                        if (group.mode === "single") {
+                          for (const id of ids) next.delete(id);
+                        }
+                        next.add(option.id);
+                      }
+                      choose(next);
+                    }}
+                    className={cx(
+                      "h-7 rounded-full border px-3 text-[12.5px] transition-colors disabled:opacity-50",
+                      on
+                        ? "border-accent bg-accent-soft font-medium text-accent-ink"
+                        : "border-line-strong bg-surface text-ink-2 hover:bg-hover",
+                    )}
+                  >
+                    {pickLocalized(option.name)}
+                    {option.price > 0 && money && (
+                      <span className="ps-1 text-ink-3 tabular-nums">
+                        +{money(option.price)}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        );
+      })}
+
+      {stale.length > 0 && (
+        <div className="flex flex-wrap gap-1.5">
+          {stale.map((choice) => (
+            <button
+              key={choice.id}
+              type="button"
+              disabled={disabled}
+              onClick={() => {
+                const next = new Set(picked);
+                next.delete(choice.id);
+                choose(next);
+              }}
+              aria-label={t("bundles.removeDish", { name: choice.name })}
+              className="flex h-7 items-center gap-1 rounded-full border border-warning/40 bg-warning-soft px-3 text-[12.5px] font-medium text-warning-ink disabled:opacity-50"
+            >
+              {t("bundles.choiceNoLongerOffered", { name: choice.name })}
+              <X className="size-3.5" />
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
   );
 }
 

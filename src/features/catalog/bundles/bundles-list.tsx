@@ -33,8 +33,14 @@ import { pickLocalized } from "@/i18n/db-text";
 import { t } from "@/i18n/translations";
 import { SEARCH } from "@/lib/limits";
 
-import { offSaleItems, separatePrice, type Bundle } from "../api/bundles";
+import {
+  itemLabel,
+  offSaleItems,
+  separatePrice,
+  type Bundle,
+} from "../api/bundles";
 import { describeDates, useNow } from "../promotions/schedule";
+import { ShopAddress } from "../shops/shop-address";
 import {
   useArchiveBundle,
   useBundles,
@@ -292,8 +298,14 @@ export function BundlesList({
                             {name}
                           </span>
                           {!storeId && (
-                            <span className="truncate text-[13px] text-ink-3">
-                              {row.storeName}
+                            <span className="flex min-w-0 flex-col">
+                              <span className="truncate text-[13px] text-ink-3">
+                                {row.storeName}
+                              </span>
+                              <ShopAddress
+                                storeId={row.storeId}
+                                className="text-[12px]"
+                              />
                             </span>
                           )}
                           <Badge tone={BUNDLE_TONE[state]} dot>
@@ -313,10 +325,10 @@ export function BundlesList({
                                 {format(separately, row.currencyCode)}
                               </span>
                               <Badge tone="danger">
-                                {t("bundles.savePercent", {
-                                  percent: Math.round(
-                                    ((separately - row.price) / separately) *
-                                      100,
+                                {t("bundles.saveAmount", {
+                                  amount: format(
+                                    separately - row.price,
+                                    row.currencyCode,
                                   ),
                                 })}
                               </Badge>
@@ -339,7 +351,7 @@ export function BundlesList({
                           <span className="text-[12.5px] font-medium text-warning-ink">
                             {t("bundles.offSale", {
                               dishes: offSale
-                                .map((item) => item.label)
+                                .map((item) => itemLabel(item))
                                 .join(", "),
                             })}
                           </span>

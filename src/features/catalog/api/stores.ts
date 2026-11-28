@@ -44,6 +44,12 @@ export type Store = {
   currencyCode: string;
   isActive: boolean;
   isFeatured: boolean;
+  /**
+   * A demo shop — `0292`. Only the account on the App Review demo number sees
+   * it in the app or can order from it; to everyone else it is as if switched
+   * off. `isActive` still applies on top: off is off for the reviewer too.
+   */
+  isDemo: boolean;
   /** How the app draws this shop's menu — see `MenuLayout`. */
   menuLayout: MenuLayout;
   /**
@@ -136,6 +142,12 @@ export type Store = {
    */
   branchIds: string[];
   tradingBranchIds: string[];
+  /**
+   * The written address of each live branch, in the Branches tab's order —
+   * what goes under the shop's name wherever it is shown (`ShopAddress`). Two
+   * shops can share a name; the address is what tells them apart.
+   */
+  addresses: Localized[];
 };
 
 /**
@@ -177,12 +189,12 @@ export async function fetchStores(
   let query = getClient()
     .from("stores")
     .select(
-      `id, slug, name, image_url, category_id, currency_code, is_active, is_featured, menu_layout,
+      `id, slug, name, image_url, category_id, currency_code, is_active, is_featured, is_demo, menu_layout,
        sort_order, admin_sort_order, exchange_rate,
        latitude, longitude, prep_min_minutes, prep_max_minutes,
        categories!category_id ( name ),
        store_categories ( category_id, categories ( name ) ),
-       branches ( id, sort_order, created_at, deleted_at, is_active, latitude, longitude, branch_contacts ( whatsapp_phone ) )`,
+       branches ( id, sort_order, created_at, deleted_at, is_active, latitude, longitude, address, branch_contacts ( whatsapp_phone ) )`,
     )
     .is("deleted_at", null)
     // The order the app shows too: a drag writes this and `sort_order`
@@ -214,8 +226,27 @@ export async function fetchStores(
   };
 }
 
-/** A shop as a picker shows it — `ShopSelect`. */
-export type StoreOption = { id: string; name: Localized; isActive: boolean };
+/** A shop as a picker shows it — `ShopSelect`: its name, its address under. */
+export type StoreOption = {
+  id: string;
+  name: Localized;
+  isActive: boolean;
+  /** Each live branch's written address — see `Store.addresses`. */
+  addresses: Localized[];
+};
+
+/** The embed a picker reads the addresses from — see `orderPhone` on order. */
+const OPTION_COLUMNS =
+  "id, name, is_active, branches ( address, sort_order, created_at, deleted_at )";
+
+function toStoreOption(row: Record<string, unknown>): StoreOption {
+  return {
+    id: row.id as string,
+    name: row.name as Localized,
+    isActive: row.is_active as boolean,
+    addresses: branchAddresses(row),
+  };
+}
 
 /**
  * Shops matching what was typed, for a picker: the name and whether it is
@@ -228,7 +259,7 @@ export async function searchStoreOptions(
 ): Promise<StoreOption[]> {
   let query = getClient()
     .from("stores")
-    .select("id, name, is_active")
+    .select(OPTION_COLUMNS)
     .is("deleted_at", null)
     .order("admin_sort_order", { ascending: true })
     .order("id", { ascending: true })
@@ -238,11 +269,7 @@ export async function searchStoreOptions(
   }
   const { data, error } = await query;
   if (error) throw new Error(`Could not search stores: ${error.message}`);
-  return (data ?? []).map((row) => ({
-    id: row.id,
-    name: row.name as Localized,
-    isActive: row.is_active,
-  }));
+  return (data ?? []).map((row) => toStoreOption(row));
 }
 
 /**
@@ -256,14 +283,47 @@ export async function fetchStoreOptions(
   if (ids.length === 0) return [];
   const { data, error } = await getClient()
     .from("stores")
-    .select("id, name, is_active")
+    .select(OPTION_COLUMNS)
     .in("id", [...ids]);
   if (error) throw new Error(`Could not read stores: ${error.message}`);
-  return (data ?? []).map((row) => ({
-    id: row.id,
-    name: row.name as Localized,
-    isActive: row.is_active,
-  }));
+  return (data ?? []).map((row) => toStoreOption(row));
+}
+
+/**
+ * Each named shop's branch addresses, for a screen that has a shop's id and
+ * name from somewhere else — an order, a report, the to-do list — and wants
+ * the address under the name. The live branches'; an archived shop, whose
+ * branches went with it, gets the ones it had.
+ *
+ * Read off `branches` directly, so one request serves a whole list (the
+ * `ShopAddress` loader gathers every id a render asks for). In chunks, so a
+ * long list stays inside a URL.
+ */
+export async function fetchStoreAddresses(
+  ids: readonly string[],
+): Promise<Map<string, Localized[]>> {
+  const found = new Map<string, Localized[]>();
+  const archived = new Map<string, Localized[]>();
+  const unique = [...new Set(ids)];
+  for (let at = 0; at < unique.length; at += 100) {
+    const chunk = unique.slice(at, at + 100);
+    const { data, error } = await getClient()
+      .from("branches")
+      .select("store_id, address, deleted_at")
+      .in("store_id", chunk)
+      .order("sort_order", { ascending: true })
+      .order("created_at", { ascending: true });
+    if (error) throw new Error(`Could not read addresses: ${error.message}`);
+    for (const row of data ?? []) {
+      const address = row.address as Localized | null;
+      if (!address) continue;
+      const into = row.deleted_at == null ? found : archived;
+      into.set(row.store_id, [...(into.get(row.store_id) ?? []), address]);
+    }
+  }
+  // An archived shop's branches went with it; it is still the place it was.
+  for (const [id, list] of archived) if (!found.has(id)) found.set(id, list);
+  return found;
 }
 
 /** One store, for a screen that is about that store. */
@@ -271,12 +331,12 @@ export async function fetchStore(id: string): Promise<Store> {
   const { data, error } = await getClient()
     .from("stores")
     .select(
-      `id, slug, name, image_url, category_id, currency_code, is_active, is_featured, menu_layout,
+      `id, slug, name, image_url, category_id, currency_code, is_active, is_featured, is_demo, menu_layout,
        sort_order, admin_sort_order, exchange_rate,
        latitude, longitude, prep_min_minutes, prep_max_minutes,
        categories!category_id ( name ),
        store_categories ( category_id, categories ( name ) ),
-       branches ( id, sort_order, created_at, deleted_at, is_active, latitude, longitude, branch_contacts ( whatsapp_phone ) )`,
+       branches ( id, sort_order, created_at, deleted_at, is_active, latitude, longitude, address, branch_contacts ( whatsapp_phone ) )`,
     )
     .eq("id", id)
     .single();
@@ -666,6 +726,7 @@ export type StorePatch = {
   imageUrl?: string | null;
   isActive?: boolean;
   isFeatured?: boolean;
+  isDemo?: boolean;
   menuLayout?: MenuLayout;
   /**
    * Null is a value here — it is how a shop is put back on the platform’s
@@ -707,6 +768,7 @@ export async function updateStore(
   if (patch.categoryId !== undefined) row.category_id = patch.categoryId;
   if (patch.isActive !== undefined) row.is_active = patch.isActive;
   if (patch.isFeatured !== undefined) row.is_featured = patch.isFeatured;
+  if (patch.isDemo !== undefined) row.is_demo = patch.isDemo;
   if (patch.menuLayout !== undefined) row.menu_layout = patch.menuLayout;
   if (patch.exchangeRate !== undefined) {
     row.exchange_rate = patch.exchangeRate;
@@ -891,6 +953,7 @@ function toStore(row: Record<string, unknown>): Store {
     currencyCode: row.currency_code as string,
     isActive: row.is_active as boolean,
     isFeatured: row.is_featured as boolean,
+    isDemo: (row.is_demo as boolean | null) ?? false,
     menuLayout: row.menu_layout === "aisles" ? "aisles" : "list",
     sortOrder: row.sort_order as number,
     adminSortOrder: (row.admin_sort_order as number | null) ?? 0,
@@ -905,6 +968,7 @@ function toStore(row: Record<string, unknown>): Store {
     tradingBranchIds: liveBranches(row)
       .filter((one) => one.is_active !== false)
       .map((one) => one.id as string),
+    addresses: branchAddresses(row),
     prepMinMinutes: row.prep_min_minutes as number,
     prepMaxMinutes: row.prep_max_minutes as number,
   };
@@ -1007,6 +1071,29 @@ function liveBranches(row: Record<string, unknown>): Record<string, unknown>[] {
       ? [row.branches as Record<string, unknown>]
       : [];
   return branches.filter((one) => one.deleted_at == null && one.id != null);
+}
+
+/** Live branches' addresses, in the Branches tab's order — `Store.addresses`. */
+function branchAddresses(row: Record<string, unknown>): Localized[] {
+  const branches = Array.isArray(row.branches)
+    ? (row.branches as Record<string, unknown>[])
+    : row.branches
+      ? [row.branches as Record<string, unknown>]
+      : [];
+  return branches
+    .filter((one) => one.deleted_at == null)
+    .sort((a, b) => {
+      const order = Number(a.sort_order ?? 0) - Number(b.sort_order ?? 0);
+      if (order !== 0) return order;
+      return String(a.created_at ?? "").localeCompare(
+        String(b.created_at ?? ""),
+      );
+    })
+    .flatMap((one) =>
+      one.address && typeof one.address === "object"
+        ? [one.address as Localized]
+        : [],
+    );
 }
 
 /** One readable string out of a translated column, for a label. */

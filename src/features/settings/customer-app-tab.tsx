@@ -24,6 +24,8 @@ import {
   updateCustomerAppSettings,
   type CustomerAppSettings,
 } from "./api/app-settings";
+import { AllCategoriesIcon } from "./all-categories-icon";
+import { ChristmasEdition } from "./christmas-edition";
 import { SaveBar } from "./settings-parts";
 import { appSettingsKey } from "./use-clock";
 
@@ -204,6 +206,10 @@ export function CustomerAppTab() {
 
   return (
     <div className="flex flex-col gap-6">
+      <ChristmasEdition />
+
+      <AllCategoriesIcon />
+
       <Section
         title={t("general.versionsTitle")}
         description={t("general.versionsBlurb")}

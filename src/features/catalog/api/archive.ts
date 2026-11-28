@@ -106,6 +106,7 @@ export type ArchivedBundle = {
   name: Localized;
   imageUrl: string | null;
   archivedAt: string;
+  storeId: string;
   storeName: Localized;
   /** Whether the shop it belongs to is itself archived. */
   storeArchived: boolean;
@@ -323,7 +324,9 @@ export async function fetchArchivedBundles(
 
   let query = getClient()
     .from("menu_items")
-    .select("id, name, image_url, deleted_at, stores ( name, deleted_at )")
+    .select(
+      "id, name, image_url, deleted_at, store_id, stores ( name, deleted_at )",
+    )
     .eq("is_bundle", true)
     .not("deleted_at", "is", null)
     .order("deleted_at", { ascending: false })
@@ -343,6 +346,7 @@ export async function fetchArchivedBundles(
       name: (row.name as Localized) ?? {},
       imageUrl: (row.image_url as string | null) ?? null,
       archivedAt: row.deleted_at as string,
+      storeId: row.store_id as string,
       storeName: (store?.name as Localized) ?? {},
       storeArchived: store?.deleted_at != null,
     };
