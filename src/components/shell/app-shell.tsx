@@ -79,6 +79,20 @@ export function AppShell({ children }: { children: ReactNode }) {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [undoLast]);
 
+  // The document itself never scrolls while the shell is up — the page inside
+  // <main> does. `body { overflow: hidden }` stops the wheel, but not
+  // `focus()` or `scrollIntoView`, which can still move the viewport if
+  // anything ever makes the document taller than the window. If one does, put
+  // it straight back, so the shell can never be left slid up over a blank band.
+  useEffect(() => {
+    function pinDocument() {
+      if (window.scrollX !== 0 || window.scrollY !== 0) window.scrollTo(0, 0);
+    }
+    pinDocument();
+    window.addEventListener("scroll", pinDocument, { passive: true });
+    return () => window.removeEventListener("scroll", pinDocument);
+  }, []);
+
   const liveOrders = live.data ?? 0;
 
   // `overflow-clip`, here and on <main>, never `overflow-hidden`. A hidden box
@@ -89,8 +103,18 @@ export function AppShell({ children }: { children: ReactNode }) {
   // underneath that nothing can scroll back (dashboard, 2026-11-07, a shop's
   // menu opened with `&focus=` on its last dish). A clipped box clips the
   // same and is not a scroll container, so nothing can move it.
+  //
+  // And `relative`, which the clip needs to be whole. Overflow only clips the
+  // descendants whose containing block is inside it, and every `sr-only`
+  // (position: absolute) with no positioned ancestor belongs to the window
+  // instead — a page's live region, or the drag instructions under the shops
+  // list, laid out below a long list, made the *document* thousands of pixels
+  // tall. Then focusing a row (or a dialog handing focus back to a switch)
+  // scrolled the window, and the whole dashboard slid up anyway (shops list,
+  // 2026-11-29). Positioned, the shell is their containing block and clips
+  // them like everything else.
   return (
-    <div data-app-shell className="flex h-dvh flex-col overflow-clip">
+    <div data-app-shell className="relative flex h-dvh flex-col overflow-clip">
       <a
         href="#main"
         className="sr-only focus:not-sr-only focus:absolute focus:z-50 focus:m-2 focus:rounded-md focus:bg-surface focus:px-4 focus:py-2 focus:font-medium focus:shadow-md"
