@@ -187,6 +187,24 @@
   }
 }
 
+/*
+ * "Reduce motion": nothing pulses, pings or slides; sheets and dialogs fade
+ * in instead. Spinners keep turning — they are the only sign that something
+ * is still happening, and a turn in place is not the motion that troubles.
+ * Unlayered, so it wins over the theme's own values.
+ */
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --animate-pulse: none;
+    --animate-ping: none;
+    --animate-slide-in: fade-in 120ms ease-out;
+    --animate-pop-in: fade-in 120ms ease-out;
+  }
+  html {
+    scroll-behavior: auto;
+  }
+}
+
 @utility scrollbar-thin {
   scrollbar-width: thin;
   scrollbar-color: var(--color-line-strong) transparent;

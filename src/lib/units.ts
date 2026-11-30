@@ -54,16 +54,19 @@
  */
 
 /** The units `menu_items_price_unit_known` allows. */
-export type PriceUnit = "g" | "kg" | "ml" | "l" | "piece" | "bag" | "pack";
+export type PriceUnit =
+  "g" | "kg" | "mg" | "ml" | "l" | "piece" | "bag" | "pack" | "capsule";
 
 export const PRICE_UNITS: readonly PriceUnit[] = [
   "kg",
   "g",
+  "mg",
   "l",
   "ml",
   "piece",
   "bag",
   "pack",
+  "capsule",
 ] as const;
 
 /**
@@ -72,16 +75,20 @@ export const PRICE_UNITS: readonly PriceUnit[] = [
  *
  * Not a `PriceUnit` and never used to price or count anything — that is
  * "Sold by" above. A size is information only, so it has no counted units and
- * one length (`cm`) the price units do not.
+ * one length (`cm`) the price units do not. `0296` added `mg` and `capsule`
+ * for supplements — "1000 mg", "30 capsules" — and a capsule is the one size
+ * that is a countable noun, so its word inflects (see `itemSize`).
  */
-export type SizeUnit = "g" | "kg" | "ml" | "l" | "cm";
+export type SizeUnit = "g" | "kg" | "mg" | "ml" | "l" | "cm" | "capsule";
 
 export const SIZE_UNITS: readonly SizeUnit[] = [
   "g",
   "kg",
+  "mg",
   "ml",
   "l",
   "cm",
+  "capsule",
 ] as const;
 
 /** A database value as a `SizeUnit`, or null — as `asPriceUnit`. */
@@ -99,17 +106,19 @@ export function sizeUnitKey(unit: SizeUnit): `units.${SizeUnit}` {
 
 /**
  * The units that count things rather than measure them — `0258` added bags
- * and packs beside the piece.
+ * and packs beside the piece, `0296` capsules.
  *
  * Each is its own dimension: a bag is not some number of pieces, so a bag is
  * compared only with another bag. They share what a piece always had: no
  * weight cap (`AMOUNT_MAX`), no per-unit figure for a single one, and a word
  * that is a noun and inflects ("2 bags").
  */
-export type CountUnit = "piece" | "bag" | "pack";
+export type CountUnit = "piece" | "bag" | "pack" | "capsule";
 
-export function isCountUnit(unit: PriceUnit): unit is CountUnit {
-  return unit === "piece" || unit === "bag" || unit === "pack";
+export function isCountUnit(unit: PriceUnit | SizeUnit): unit is CountUnit {
+  return (
+    unit === "piece" || unit === "bag" || unit === "pack" || unit === "capsule"
+  );
 }
 
 /**
@@ -117,15 +126,22 @@ export function isCountUnit(unit: PriceUnit): unit is CountUnit {
  *
  * `canonical` is the unit a per-unit price is quoted in for that dimension, so
  * both members of a pair land on the same figure and can be compared.
+ *
+ * Milligrams (`0296`) are their own dimension rather than a thousandth of a
+ * gram: they are how supplements and medicine are dosed, and a per-kilo figure
+ * for a 500 mg tablet ("$40,000/kg") compares nothing. `pricePerUnit` draws no
+ * figure for them.
  */
 const SCALE: Record<PriceUnit, { canonical: PriceUnit; factor: number }> = {
   kg: { canonical: "kg", factor: 1 },
   g: { canonical: "kg", factor: 0.001 },
   l: { canonical: "l", factor: 1 },
   ml: { canonical: "l", factor: 0.001 },
+  mg: { canonical: "mg", factor: 1 },
   piece: { canonical: "piece", factor: 1 },
   bag: { canonical: "bag", factor: 1 },
   pack: { canonical: "pack", factor: 1 },
+  capsule: { canonical: "capsule", factor: 1 },
 };
 
 /**
@@ -228,6 +244,8 @@ export function pricePerUnit(
   const canonicalQuantity = unit.quantity * factor;
 
   if (!(canonicalQuantity > 0)) return null;
+  // A dose, not a shelf weight — see `SCALE`.
+  if (canonical === "mg") return null;
   // Exactly one of the thing already shown. Nothing to add.
   if (isCountUnit(canonical) && canonicalQuantity === 1) return null;
 
@@ -272,16 +290,21 @@ export function unitAmount(unit: ItemUnit, count: number): number {
 /**
  * The most of one thing a basket line holds by weight or volume (`0182`): 20 kg
  * or 20 L, in whichever of the two units the item is sold by. Null for the
- * counted units — pieces, bags, packs — whose only cap is the press count.
+ * counted units — pieces, bags, packs, capsules — whose only cap is the press
+ * count, and for milligrams (`0296`): the database's cap expressions name kg,
+ * l, g and ml and fall through to null for anything else, and a dose is never
+ * near 20 kg anyway.
  */
 export const AMOUNT_MAX: Record<PriceUnit, number | null> = {
   kg: 20,
   l: 20,
   g: 20_000,
   ml: 20_000,
+  mg: null,
   piece: null,
   bag: null,
   pack: null,
+  capsule: null,
 };
 
 /**

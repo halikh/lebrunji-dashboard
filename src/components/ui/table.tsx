@@ -108,7 +108,10 @@ export function Tr({
   return (
     <tr
       className={cx(
-        interactive && "cursor-pointer transition-colors hover:bg-subtle",
+        // Every clickable row also holds a real link or button for the
+        // keyboard; `focus-within` shows which row that focus is in.
+        interactive &&
+          "cursor-pointer transition-colors focus-within:bg-subtle hover:bg-subtle",
         selected && "bg-accent-soft/60 hover:bg-accent-soft/60",
         className,
       )}

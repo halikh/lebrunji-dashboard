@@ -2,14 +2,18 @@
 
 import { Command } from "cmdk";
 import { Dialog as DialogPrimitive } from "radix-ui";
-import { useRouter } from "next/navigation";
-import { ArrowRight, Hash, Plus, Search } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { usePathname, useRouter } from "next/navigation";
+import { ArrowRight, Clock, Hash, Plus, Search } from "lucide-react";
+import { useMemo, useState, type ReactNode } from "react";
 
 import { Kbd } from "@/components/ui";
 import { t } from "@/i18n/translations";
 
-import { ALL_NAV_ITEMS } from "./nav";
+import { ALL_NAV_ITEMS, activeItem } from "./nav";
+import { readRecentVisits } from "./recent";
+
+/** How many recent pages lead the palette. */
+const RECENT_SHOWN = 5;
 
 /** Things to create, reachable from anywhere. */
 const ACTIONS: { label: () => string; href: string; keywords: string }[] = [
@@ -48,7 +52,19 @@ export function CommandPalette({
   onOpenChange: (open: boolean) => void;
 }) {
   const router = useRouter();
+  const pathname = usePathname();
   const [query, setQuery] = useState("");
+
+  // Read each time it opens; the page you are on is not somewhere to go.
+  const recent = useMemo(
+    () =>
+      open
+        ? readRecentVisits()
+            .filter((visit) => visit.href !== pathname)
+            .slice(0, RECENT_SHOWN)
+        : [],
+    [open, pathname],
+  );
 
   function go(href: string) {
     onOpenChange(false);
@@ -117,6 +133,29 @@ export function CommandPalette({
                 </Group>
               )}
 
+              {recent.length > 0 && (
+                <Group heading={t("shell.recent")}>
+                  {recent.map((visit) => {
+                    const section = activeItem(visit.href);
+                    const Icon = section?.icon ?? Clock;
+                    const sectionName = section && t(section.labelKey);
+                    return (
+                      <Item
+                        key={visit.href}
+                        value={`recent ${visit.href} ${visit.title}`}
+                        onSelect={() => go(visit.href)}
+                        icon={<Icon />}
+                        hint={
+                          sectionName !== visit.title ? sectionName : undefined
+                        }
+                      >
+                        {visit.title}
+                      </Item>
+                    );
+                  })}
+                </Group>
+              )}
+
               <Group heading={t("shell.goTo")}>
                 {ALL_NAV_ITEMS.map((item) => {
                   const Icon = item.icon;
@@ -174,11 +213,14 @@ function Item({
   value,
   onSelect,
   icon,
+  hint,
   children,
 }: {
   value: string;
   onSelect: () => void;
   icon: ReactNode;
+  /** Quiet context after the name — a recent page's section. */
+  hint?: ReactNode;
   children: ReactNode;
 }) {
   return (
@@ -188,7 +230,12 @@ function Item({
       className="group flex h-10 cursor-pointer items-center gap-3 rounded-md px-2.5 text-[14px] text-ink data-[selected=true]:bg-hover [&_svg]:size-4"
     >
       <span className="text-ink-3">{icon}</span>
-      <span className="flex-1 truncate">{children}</span>
+      <span className="flex min-w-0 flex-1 items-baseline gap-2">
+        <span className="truncate">{children}</span>
+        {hint && (
+          <span className="shrink-0 text-[12.5px] text-ink-4">{hint}</span>
+        )}
+      </span>
       <ArrowRight className="text-ink-4 opacity-0 group-data-[selected=true]:opacity-100 rtl:rotate-180" />
     </Command.Item>
   );

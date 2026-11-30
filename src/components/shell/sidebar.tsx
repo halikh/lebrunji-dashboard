@@ -6,12 +6,13 @@ import { usePathname } from "next/navigation";
 import { PanelLeftClose, PanelLeftOpen, Search } from "lucide-react";
 
 import { Logo } from "@/components/brand/logo";
-import { Tooltip, cx } from "@/components/ui";
+import { Kbd, Tooltip, cx } from "@/components/ui";
 import { t } from "@/i18n/translations";
 
 import { AccountMenu } from "./account-menu";
 import { NAV, SETTINGS_ITEM, activeItem, type NavItem } from "./nav";
 import { SettingsMenu } from "./settings-menu";
+import { useModKeyLabel } from "./shortcut";
 
 /**
  * The navigation. Full (icons and labels) or collapsed (icons only, names in
@@ -39,6 +40,7 @@ export function Sidebar({
 }) {
   const pathname = usePathname();
   const active = activeItem(pathname);
+  const searchKeys = `${useModKeyLabel()} K`;
 
   return (
     <nav
@@ -90,6 +92,7 @@ export function Sidebar({
             type="button"
             onClick={onOpenSearch}
             aria-label={t("shell.searchShort")}
+            aria-keyshortcuts="Meta+K Control+K"
             className={cx(
               "flex h-9 w-full items-center gap-2 rounded-md border border-line bg-subtle text-[13.5px] text-ink-4 transition-colors hover:border-line-strong hover:text-ink-3",
               collapsed ? "justify-center" : "px-2.5",
@@ -101,6 +104,8 @@ export function Sidebar({
                 {t("shell.searchShort")}
               </span>
             )}
+            {/* The phone drawer has no keyboard to speak of. */}
+            {!collapsed && !mobile && <Kbd>{searchKeys}</Kbd>}
           </button>
         </Tooltip>
       </div>

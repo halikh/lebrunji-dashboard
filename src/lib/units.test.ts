@@ -210,12 +210,33 @@ describe("linePrice", () => {
 
 describe("SIZE_UNITS (0262)", () => {
   it("is what menu_items_size_unit_known allows", () => {
-    expect([...SIZE_UNITS]).toEqual(["g", "kg", "ml", "l", "cm"]);
+    expect([...SIZE_UNITS]).toEqual([
+      "g",
+      "kg",
+      "mg",
+      "ml",
+      "l",
+      "cm",
+      "capsule",
+    ]);
   });
 
   it("reads a database value as a size unit, or as none", () => {
     expect(asSizeUnit("cm")).toBe("cm");
     expect(asSizeUnit("piece")).toBeNull();
     expect(asSizeUnit(null)).toBeNull();
+  });
+});
+
+describe("capsules and milligrams (0296)", () => {
+  it("reads both as units, and draws no per-unit figure for a dose", () => {
+    expect(asPriceUnit("capsule")).toBe("capsule");
+    expect(asPriceUnit("mg")).toBe("mg");
+    expect(asSizeUnit("capsule")).toBe("capsule");
+    expect(pricePerUnit(1500, { unit: "capsule", quantity: 30 })).toEqual({
+      amount: 50,
+      unit: "capsule",
+    });
+    expect(pricePerUnit(1500, { unit: "mg", quantity: 500 })).toBeNull();
   });
 });

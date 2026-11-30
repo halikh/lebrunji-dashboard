@@ -224,8 +224,11 @@ export function Page({
       <div
         className={cx(
           "mx-auto flex flex-col gap-6 px-4 py-6 sm:px-6 lg:px-8 lg:py-8",
-          width === "default" && "max-w-none",
-          width === "narrow" && "max-w-none",
+          // Capped so a line, a form or a table stays readable on a wide
+          // monitor: a single-column form at a comfortable reading width,
+          // everything else wide enough for the widest tables.
+          width === "default" && "max-w-[1600px]",
+          width === "narrow" && "max-w-3xl",
           width === "full" && "max-w-none",
           className,
         )}
@@ -302,7 +305,7 @@ export function LinkRow({
       )}
     >
       <div className="flex min-w-0 flex-1 items-center gap-3">{children}</div>
-      <ChevronRight className="size-4 shrink-0 text-ink-4 transition-transform group-hover:translate-x-0.5 rtl:rotate-180" />
+      <ChevronRight className="size-4 shrink-0 text-ink-4 transition-transform motion-safe:group-hover:translate-x-0.5 rtl:rotate-180 motion-safe:rtl:group-hover:-translate-x-0.5" />
     </Link>
   );
 }

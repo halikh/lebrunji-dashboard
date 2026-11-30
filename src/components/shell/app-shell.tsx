@@ -16,6 +16,8 @@ import { t } from "@/i18n/translations";
 
 import { CommandPalette } from "./command-palette";
 import { EnvBanner } from "./env-banner";
+import { useRememberVisits } from "./recent";
+import { isSearchShortcut } from "./shortcut";
 import { Sidebar } from "./sidebar";
 import { SoundLock } from "./sound-lock";
 
@@ -45,6 +47,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const live = useLiveOrderCount();
   const undoLast = useUndoLast();
   const pathname = usePathname();
+  useRememberVisits();
 
   const [palette, setPalette] = useState(false);
   const [sidebarWidth, setSidebarWidth] = useStoredWidth(
@@ -67,8 +70,14 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
-      // ⌘Z undoes the last undoable action. Search has no shortcut; it opens
-      // from the sidebar.
+      // ⌘K / Ctrl+K opens search from anywhere, even mid-typing — the
+      // shortcut every work tool shares, so it is the one people try.
+      if (isSearchShortcut(event)) {
+        event.preventDefault();
+        setPalette((open) => !open);
+        return;
+      }
+      // ⌘Z undoes the last undoable action.
       const mod = event.metaKey || event.ctrlKey;
       if (mod && !event.shiftKey && event.key.toLowerCase() === "z") {
         if (isTyping(event.target)) return;
