@@ -2390,15 +2390,19 @@ const en = {
     g: "g",
     l: "L",
     ml: "mL",
+    // Milligrams (`0296`), for supplements and medicine: "500 mg".
+    mg: "mg",
     // A display-only size's unit (`0262`); never a "Sold by" unit.
     cm: "cm",
     piece: "piece",
     bag: "bag",
     pack: "pack",
+    capsule: "capsule",
     // More than one of a counted unit: "6 pieces", "2 bags".
     pieces: "pieces",
     bags: "bags",
     packs: "packs",
+    capsules: "capsules",
     // Arabic has three plurals past one, and its dual carries no number, so
     // "Two" is a whole phrase. The same words in English. See `sizeOf`.
     piecesMany: "pieces",
@@ -2407,6 +2411,8 @@ const en = {
     bagsTwo: "2 bags",
     packsMany: "packs",
     packsTwo: "2 packs",
+    capsulesMany: "capsules",
+    capsulesTwo: "2 capsules",
     // The size under an item's name: "1 kg", "500 g".
     size: "{quantity} {unit}",
     // The comparison figure beside the price: "$12.00/kg".
@@ -4568,6 +4574,9 @@ const en = {
     searchEmpty: "Nothing matches.",
     goTo: "Go to",
     actions: "Actions",
+    // Pages opened lately, at the top of the search palette.
+    recent: "Recent",
+    loadingPage: "Loading page",
     signedInAs: "Signed in as",
     keyboard: "Keyboard shortcuts",
     newOrders: "{count} new",
@@ -4716,6 +4725,7 @@ const ar: Translated<Strings> = {
     g: "غ",
     l: "ل",
     ml: "مل",
+    mg: "ملغ",
     cm: "سم",
     piece: "قطعة",
     pieces: "قطع",
@@ -4729,6 +4739,10 @@ const ar: Translated<Strings> = {
     packs: "علب",
     packsMany: "علبة",
     packsTwo: "علبتان",
+    capsule: "كبسولة",
+    capsules: "كبسولات",
+    capsulesMany: "كبسولة",
+    capsulesTwo: "كبسولتان",
     size: "{quantity} {unit}",
   },
 };

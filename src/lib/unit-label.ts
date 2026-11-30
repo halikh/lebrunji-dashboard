@@ -30,6 +30,11 @@ const COUNTED = {
   },
   bag: { few: "units.bags", many: "units.bagsMany", two: "units.bagsTwo" },
   pack: { few: "units.packs", many: "units.packsMany", two: "units.packsTwo" },
+  capsule: {
+    few: "units.capsules",
+    many: "units.capsulesMany",
+    two: "units.capsulesTwo",
+  },
 } as const satisfies Record<CountUnit, Record<string, TranslationKey>>;
 
 function countForm(n: number): "two" | "few" | "many" {
@@ -83,7 +88,7 @@ export function unitLabel(
  *
  * - Under one kilo or litre, the smaller unit: "250 g" reads at a glance
  *   where "0.25 kg" has to be worked out.
- * - Pieces, bags and packs (`0258`) are nouns and inflect — "6 pieces", never
+ * - Pieces, bags and packs (`0258`), and capsules (`0296`), are nouns and inflect — "6 pieces", never
  *   "6 piece". Every other unit is a symbol that does not.
  */
 export function sizeOf(
@@ -113,7 +118,8 @@ export function sizeOf(
  *
  * Said as typed, never rescaled the way `sizeOf` turns 0.5 kg into 500 g: the
  * size is the label on the pack, and "900 g" is what the shop will find
- * printed on the one to fetch.
+ * printed on the one to fetch. A capsule (`0296`) is a noun and inflects, as
+ * in `sizeOf`: "30 capsules".
  */
 export function displaySizeOf(
   row: {
@@ -124,12 +130,12 @@ export function displaySizeOf(
 ): string {
   if (row.sizeQuantity == null || !row.sizeUnit) return "";
   if (!(row.sizeQuantity > 0)) return "";
-  return t(
-    "units.size",
-    {
-      quantity: row.sizeQuantity,
-      unit: t(sizeUnitKey(row.sizeUnit), undefined, locale),
-    },
-    locale,
-  );
+  const unit = row.sizeUnit;
+  let word = t(sizeUnitKey(unit), undefined, locale);
+  if (isCountUnit(unit) && row.sizeQuantity !== 1) {
+    const form = countForm(row.sizeQuantity);
+    if (form === "two") return t(COUNTED[unit].two, undefined, locale);
+    word = t(COUNTED[unit][form], undefined, locale);
+  }
+  return t("units.size", { quantity: row.sizeQuantity, unit: word }, locale);
 }
