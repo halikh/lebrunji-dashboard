@@ -3741,6 +3741,86 @@ const en = {
     ghostNoteYear: "The grey bars are the same days last year.",
   },
 
+  notifications: {
+    title: "Notifications",
+    blurb:
+      "Send an announcement to customers' phones, and set the reminders the app sends on its own. Order updates go out by themselves as orders move.",
+    notReadyTitle: "Not set up on this database yet",
+    notReadyBody:
+      "Push notifications need migration 0297. Apply it in the database, then reload this page.",
+    tabs: { send: "Send", reminders: "Reminders", sent: "Sent" },
+    english: "English",
+    englishHint: "What customers using the app in English read.",
+    arabic: "Arabic",
+    arabicHint: "What customers using the app in Arabic read.",
+    titleLabel: "Title",
+    messageLabel: "Message",
+    /**
+     * Examples in the announcement form's empty fields, in the app's voice:
+     * short, warm, one emoji at the end of the title (0299).
+     */
+    titlePlaceholderEn: "e.g. Weekend treat: free delivery 🎁",
+    messagePlaceholderEn:
+      "e.g. Order anything this weekend and Lebrunji brings it over for free.",
+    titlePlaceholderAr: "مثلاً: هدية الويك إند، توصيل ببلاش 🎁",
+    messagePlaceholderAr:
+      "مثلاً: اطلب أي شي هالويك إند ولِبرنجي بيوصّلك ياه ببلاش.",
+    counter: "{used} of {max} characters",
+    required: "Needed in this language.",
+    tooLong: "Keep it to {max} characters.",
+    opensTitle: "When tapped",
+    opensHint: "Where the app opens when a customer taps the notification.",
+    opensLabel: "Opens",
+    opens: { home: "Home", store: "A shop", bundle: "A bundle" },
+    opensBundleAt: "A bundle at {shop}",
+    shopLabel: "Shop",
+    pickShop: "Choose a shop",
+    bundleLabel: "Bundle",
+    pickBundle: "Choose a bundle",
+    noBundles: "This shop has no bundles.",
+    bundleOff: "Switched off",
+    previewTitle: "Preview",
+    previewEmptyTitle: "Title",
+    previewEmptyBody: "Your message appears here.",
+    audience:
+      "Will reach {customers} customers on {phones} phones — everyone who allows Offers & news.",
+    audienceLoading: "Counting who it will reach…",
+    send: "Send announcement",
+    confirmTitle: "Send this announcement?",
+    confirmBody:
+      "It goes to {customers} customers within moments and cannot be taken back. Check both languages first.",
+    confirmSend: "Send now",
+    sentDone: "Sent to {customers} customers on {phones} phones.",
+    remindersNote:
+      "These go out by themselves: only while you take orders, between 10:00 and 22:00, at most one a day per customer, and only to customers who allow Offers & news. If a message mentions an offer, edit it or switch it off when the offer ends.",
+    reminders: {
+      basket: "Basket left behind",
+      firstOrder: "First order",
+      lapsed: "Haven't ordered in a while",
+    },
+    whenBasket:
+      "To a customer whose basket has waited 2 hours without an order. Once per basket.",
+    whenFirstOrder:
+      "To a customer who signed up 3 or more days ago and has never ordered. Once per customer, at 18:00.",
+    whenLapsed:
+      "To a customer whose last order was 14 or more days ago. Once until they order again, at 18:00.",
+    on: "On",
+    off: "Off",
+    save: "Save",
+    discard: "Discard",
+    reminderSaved: "Reminder saved.",
+    reminderOnDone: "Reminder switched on.",
+    reminderOffDone: "Reminder switched off.",
+    sentEmptyTitle: "Nothing sent yet",
+    sentEmptyBody:
+      "Announcements you send appear here, with how many they reached.",
+    colSent: "Sent",
+    colMessage: "Message",
+    colOpens: "Opens",
+    colReached: "Reached",
+    reached: "{customers} customers · {phones} phones",
+  },
+
   account: {
     title: "Your account",
     blurb: "Your own sign-in to this dashboard.",
