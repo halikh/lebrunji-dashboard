@@ -98,6 +98,8 @@ const line = (over: Partial<OrderLine>): OrderLine => ({
   storeOptionsPrice: null,
   note: null,
   options: [],
+  optionIds: [],
+  isBundle: false,
   nameAr: over.name ?? "Kafta",
   optionsAr: over.options ?? [],
   ...over,

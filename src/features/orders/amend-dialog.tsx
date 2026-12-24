@@ -102,6 +102,12 @@ export function AmendDialog({
   >({});
   /** Line id → the choices made on the substitute (an option is one dish's). */
   const [swapOptions, setSwapOptions] = useState<Record<string, string[]>>({});
+  /**
+   * Line id → its choices as they should be, and their names for the summary.
+   * Absent means as ordered. Saved as the same dish sent instead of the line,
+   * so the database prices the new choices as any substitute (`0289`).
+   */
+  const [rechoices, setRechoices] = useState<Record<string, Rechoice>>({});
   /** Dishes put on the order in this form, not yet saved. */
   const [adds, setAdds] = useState<NewLine[]>([]);
   const [adding, setAdding] = useState(false);
@@ -138,6 +144,7 @@ export function AmendDialog({
     counts,
     swaps,
     swapOptions,
+    rechoices,
     adds,
     expectedTotal: openedAt,
     expectedAmendments: amendmentsAtOpen,
@@ -201,7 +208,7 @@ export function AmendDialog({
   const canSave =
     touched && !seen.isPending && !preview.isFetching && !preview.isError;
 
-  const summary = describe(lines, counts, swaps, adds);
+  const summary = describe(lines, counts, swaps, rechoices, adds);
 
   const clearSwap = (lineId: string) => {
     setSwaps((all) => without(all, lineId));
@@ -215,6 +222,8 @@ export function AmendDialog({
     // Nothing missing, nothing to substitute: a swap left behind would still
     // be charged.
     if (next >= current) clearSwap(line.id);
+    // None coming: there is nothing left to change the choices on.
+    if (next === 0) setRechoices((all) => without(all, line.id));
   };
   const changeAdd = (key: string, next: NewLine | null) =>
     setAdds((all) =>
@@ -388,6 +397,11 @@ export function AmendDialog({
                           return updated;
                         });
                         for (const line of live) clearSwap(line.id);
+                        setRechoices((all) => {
+                          const updated = { ...all };
+                          for (const line of live) delete updated[line.id];
+                          return updated;
+                        });
                         setAdds((all) =>
                           all.filter((one) => one.storeId !== store.storeId),
                         );
@@ -423,6 +437,15 @@ export function AmendDialog({
                     onOptions={(ids) =>
                       setSwapOptions((all) => ({ ...all, [line.id]: ids }))
                     }
+                    rechoice={rechoices[line.id] ?? null}
+                    onRechoice={(next) => {
+                      setRechoices((all) =>
+                        next ? { ...all, [line.id]: next } : without(all, line.id),
+                      );
+                      // One or the other: the same dish made another way, or
+                      // another dish for what is missing.
+                      if (next) clearSwap(line.id);
+                    }}
                   />
                 ) : (
                   <ReplacedRow key={line.id} line={line} />
@@ -521,6 +544,25 @@ type NewLine = {
   quantity: number;
 };
 
+/**
+ * A line's choices as they should be — "no strawberry", "add banana".
+ * `names` is for the summary, read off the chips the operator ticked.
+ */
+type Rechoice = { optionIds: string[]; names: string[] };
+
+/** The same choices, whatever their order. */
+function sameChoices(a: string[], b: string[]): boolean {
+  return a.length === b.length && a.every((id) => b.includes(id));
+}
+
+/** A rechoice that actually differs from what was ordered on the line. */
+function changedChoices(
+  line: OrderLine,
+  rechoice: Rechoice | null | undefined,
+): rechoice is Rechoice {
+  return rechoice != null && !sameChoices(rechoice.optionIds, line.optionIds);
+}
+
 /** The record without one key. */
 function without<T>(record: Record<string, T>, key: string): Record<string, T> {
   const next = { ...record };
@@ -550,15 +592,32 @@ function buildAmendment(input: {
   counts: Record<string, number>;
   swaps: Record<string, { id: string; name: string }>;
   swapOptions: Record<string, string[]>;
+  rechoices: Record<string, Rechoice>;
   adds: NewLine[];
   expectedTotal: number;
   expectedAmendments: number | null;
 }): Amendment {
   const changes: LineChange[] = [];
   const additions: Addition[] = [];
+  const substitutions: Substitution[] = [];
 
   for (const line of input.lines) {
     const target = input.counts[line.id];
+    const rechoice = input.rechoices[line.id];
+
+    // New choices: the same dish sent instead of the whole line, at the count
+    // the stepper says. No count change goes with it — the function marks
+    // the line replaced itself, and a count on it would read as out of stock.
+    if (changedChoices(line, rechoice)) {
+      substitutions.push({
+        replacesLineId: line.id,
+        menuItemId: line.menuItemId,
+        quantity: Math.max(target ?? coming(line), 1),
+        optionIds: rechoice.optionIds,
+      });
+      continue;
+    }
+
     if (target === undefined) continue;
 
     if (isOurs(line)) {
@@ -584,20 +643,18 @@ function buildAmendment(input: {
     }
   }
 
-  const substitutions = Object.entries(input.swaps).map(
-    ([replacesLineId, swap]): Substitution => {
-      const original = input.lines.find((line) => line.id === replacesLineId);
-      const had = original ? coming(original) : 1;
-      const now = input.counts[replacesLineId] ?? had;
-      return {
-        replacesLineId,
-        menuItemId: swap.id,
-        // What is missing, not the whole line.
-        quantity: Math.max(had - now, 1),
-        optionIds: input.swapOptions[replacesLineId] ?? [],
-      };
-    },
-  );
+  for (const [replacesLineId, swap] of Object.entries(input.swaps)) {
+    const original = input.lines.find((line) => line.id === replacesLineId);
+    const had = original ? coming(original) : 1;
+    const now = input.counts[replacesLineId] ?? had;
+    substitutions.push({
+      replacesLineId,
+      menuItemId: swap.id,
+      // What is missing, not the whole line.
+      quantity: Math.max(had - now, 1),
+      optionIds: input.swapOptions[replacesLineId] ?? [],
+    });
+  }
 
   for (const one of input.adds) {
     additions.push({
@@ -623,11 +680,29 @@ function describe(
   lines: OrderLine[],
   counts: Record<string, number>,
   swaps: Record<string, { id: string; name: string }>,
+  rechoices: Record<string, Rechoice>,
   adds: NewLine[],
 ): string[] {
   const out: string[] = [];
   for (const line of lines) {
     const target = counts[line.id];
+    const rechoice = rechoices[line.id];
+    if (changedChoices(line, rechoice)) {
+      const count = target ?? coming(line);
+      const name =
+        count === coming(line)
+          ? line.name
+          : `${line.name} (${unitLabel(line, count)})`;
+      out.push(
+        rechoice.names.length > 0
+          ? t("amend.summaryChoices", {
+              name,
+              choices: rechoice.names.join(", "),
+            })
+          : t("amend.summaryNoChoices", { name }),
+      );
+      continue;
+    }
     if (target !== undefined) {
       const from = coming(line);
       const params = {
@@ -791,6 +866,8 @@ function LineRow({
   onSwap,
   options,
   onOptions,
+  rechoice,
+  onRechoice,
 }: {
   line: OrderLine;
   storeId: string;
@@ -802,15 +879,35 @@ function LineRow({
   onSwap: (dish: { id: string; name: string } | null) => void;
   options: string[];
   onOptions: (ids: string[]) => void;
+  rechoice: Rechoice | null;
+  onRechoice: (next: Rechoice | null) => void;
 }) {
   const had = coming(line);
   const fewer = count < had;
   const more = count > had;
   const gone = count === 0;
-  // A substitute is picked only for what a customer's line is short of.
-  const canSwap = fewer && !isOurs(line);
+  const choosing = rechoice !== null;
+  const rechosen = changedChoices(line, rechoice);
+  // A substitute is picked only for what a customer's line is short of — and
+  // not while the line is being made another way instead.
+  const canSwap = fewer && !isOurs(line) && !choosing;
+  // A bundle's dishes and their choices are the bundle's (app `0291`).
+  const canRechoose = !gone && !line.isBundle && !choosing && swap === null;
   const menu = useMenu(storeId);
   const groups = useItemOptionGroups(canSwap ? swap : null);
+  const choiceGroups = useItemOptionGroups(choosing ? line.menuItemId : null);
+
+  // The choices that can be ticked today. One ordered but since withdrawn
+  // cannot be sent again — the function refuses it — so it is named, and
+  // left off as soon as anything else changes.
+  const liveChoices = (choiceGroups.data ?? [])
+    .filter((group) => group.isActive)
+    .flatMap((group) => group.options.filter((option) => option.isActive));
+  const withdrawn = choiceGroups.data
+    ? line.optionIds
+        .map((id, index) => ({ id, name: line.options[index] ?? "" }))
+        .filter((one) => !liveChoices.some((option) => option.id === one.id))
+    : [];
 
   const dishes = (menu.data ?? [])
     .flatMap((section) => section.items)
@@ -825,7 +922,9 @@ function LineRow({
           ? "border-warning/40 bg-warning-soft/60"
           : more
             ? "border-success/40 bg-success-soft/50"
-            : "border-line",
+            : choosing
+              ? "border-accent/40 bg-accent-soft/30"
+              : "border-line",
       )}
     >
       <div className="flex flex-wrap items-center gap-3 p-3">
@@ -844,10 +943,47 @@ function LineRow({
           >
             {line.name}
           </span>
-          {(line.options.length > 0 || line.note) && (
-            <span className="truncate text-[12.5px] text-ink-3">
-              {[...line.options, line.note].filter(Boolean).join(", ")}
+          {rechosen ? (
+            <span className="text-[12.5px] text-ink-3">
+              {line.options.length > 0 && (
+                <span className="line-through">{line.options.join(", ")}</span>
+              )}
+              {line.options.length > 0 && " → "}
+              <span className="font-medium text-accent-ink">
+                {rechoice.names.length > 0
+                  ? rechoice.names.join(", ")
+                  : t("amend.noChoices")}
+              </span>
             </span>
+          ) : (
+            (line.options.length > 0 || line.note) && (
+              <span className="truncate text-[12.5px] text-ink-3">
+                {[...line.options, line.note].filter(Boolean).join(", ")}
+              </span>
+            )
+          )}
+          {rechosen && line.note && (
+            // The function does not carry a line's note onto the dish sent
+            // instead, so it is said here rather than lost without a word.
+            <span className="text-[12px] text-warning-ink">
+              {t("amend.noteNotKept", { note: line.note })}
+            </span>
+          )}
+          {canRechoose && (
+            <button
+              type="button"
+              className="w-fit text-[12.5px] font-medium text-accent-ink hover:underline"
+              onClick={() =>
+                onRechoice({
+                  optionIds: line.optionIds,
+                  names: line.optionIds.map(
+                    (_, index) => line.options[index] ?? "",
+                  ),
+                })
+              }
+            >
+              {t("amend.changeChoices")}
+            </button>
           )}
           {line.amendmentReason === "added" && !fewer && !more && (
             <span className="text-[12px] font-medium text-success-ink">
@@ -895,9 +1031,62 @@ function LineRow({
           code={currencyCode}
           shopRate={shopRate}
           align="end"
-          className="w-24 text-[13.5px] font-medium text-ink"
+          className={cx(
+            "w-24 text-[13.5px] font-medium",
+            // Priced again by the database; the new figure is in the total.
+            rechosen ? "text-ink-4 line-through" : "text-ink",
+          )}
         />
       </div>
+
+      {choosing && (
+        <div className="flex flex-col gap-2.5 border-t border-accent/30 px-3 pt-3 pb-3">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[13px] font-medium text-ink-2">
+              {t("amend.choicesTitle")}
+            </span>
+            <Button size="sm" variant="ghost" onClick={() => onRechoice(null)}>
+              <Undo2 />
+              {t("amend.keepChoices")}
+            </Button>
+          </div>
+          {choiceGroups.isPending ? (
+            <span className="text-[13px] text-ink-3">{t("common.loading")}</span>
+          ) : liveChoices.length === 0 ? (
+            <span className="text-[13px] text-ink-3">
+              {t("amend.noChoicesOnDish")}
+            </span>
+          ) : (
+            <OptionChips
+              groups={choiceGroups.data ?? []}
+              value={rechoice.optionIds}
+              onChange={(ids) => {
+                const kept = ids.filter((id) =>
+                  liveChoices.some((option) => option.id === id),
+                );
+                onRechoice({
+                  optionIds: kept,
+                  names: liveChoices
+                    .filter((option) => kept.includes(option.id))
+                    .map((option) => pickLocalized(option.name)),
+                });
+              }}
+            />
+          )}
+          {withdrawn.length > 0 && (
+            <span className="text-[12.5px] text-warning-ink">
+              {t("amend.choiceWithdrawn", {
+                names: withdrawn.map((one) => one.name).join(", "),
+              })}
+            </span>
+          )}
+          {rechosen && (
+            <span className="text-[12.5px] text-ink-3">
+              {t("amend.choicesPriced")}
+            </span>
+          )}
+        </div>
+      )}
 
       {canSwap && (
         <div className="flex flex-col gap-2.5 border-t border-warning/30 px-3 pt-3 pb-3">

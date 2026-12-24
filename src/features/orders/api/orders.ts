@@ -185,6 +185,14 @@ export type OrderLine = {
   storeOptionsPrice: number | null;
   note: string | null;
   options: string[];
+  /**
+   * The choices made on the line, by id, in the order of their names in
+   * `options` after any bundle contents. What "Change choices" in the edit
+   * form starts from.
+   */
+  optionIds: string[];
+  /** A bundle (app `0204`): its dishes are fixed, so its choices are too. */
+  isBundle: boolean;
   /** The name and options in Arabic, for the WhatsApp messages. */
   nameAr: string;
   optionsAr: string[];
@@ -448,7 +456,7 @@ export async function fetchOrder(
            bundle_contents,
            menu_items ( image_url ),
            order_line_store_prices ( store_unit_price, store_options_price ),
-           order_line_options ( name, item_options ( name ) ) ) )`,
+           order_line_options ( item_option_id, name, item_options ( name ) ) ) )`,
     )
     .eq("id", id)
     // Not the shops an amendment removed (app 0289) — see `fetchOrders`.
@@ -504,6 +512,12 @@ export async function fetchOrder(
           ...bundleContentNames(line, locale),
           ...optionNames(line, locale),
         ],
+        optionIds: asArray(line.order_line_options).map(
+          (o) => o.item_option_id as string,
+        ),
+        isBundle:
+          Array.isArray(line.bundle_contents) &&
+          line.bundle_contents.length > 0,
         nameAr: localized(line.name, "ar"),
         optionsAr: [
           ...bundleContentNames(line, "ar"),

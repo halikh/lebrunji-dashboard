@@ -742,6 +742,17 @@ const en = {
     // A shop came in or went out, so delivery was priced for the new route.
     deliveryRepriced: "Delivery, priced again for the new route",
     stillFree: "(still free)",
+    changeChoices: "Change choices",
+    choicesTitle: "Its choices",
+    keepChoices: "Keep as ordered",
+    noChoices: "no choices",
+    noChoicesOnDish: "This dish has no choices to pick from.",
+    choiceWithdrawn:
+      "No longer offered, so it will be left off: {names}",
+    // The dish is priced again at today's price with these choices (0289).
+    choicesPriced:
+      "Priced at today's menu price with these choices — the new total is below.",
+    noteNotKept: "The customer's note will not carry over: “{note}”",
     instead: "Send instead",
     nothing: "Nothing — just leave it out",
     // Marked on the group rather than enforced here: the operator is reading
@@ -764,6 +775,7 @@ const en = {
     short: "Only {count} available",
     replacedBy: "Replaced",
     substituteFor: "Instead of {name}",
+    choicesChanged: "Choices changed by phone",
 
     // Refusals from api_v1_amend_order (0173). Each one closes the form,
     // because saving again from it would be refused the same way.
@@ -794,6 +806,9 @@ const en = {
     summaryMore: "{name} — {to} instead of {from}",
     summaryAdd: "Add {count} × {name} ({shop})",
     summarySwap: "{name} sent instead of {original}",
+    // Choices changed on a line by phone: the same dish, sent made another way.
+    summaryChoices: "{name} — now with {choices}",
+    summaryNoChoices: "{name} — now with no choices",
     // Every line is already the result of an earlier change.
     nothingLeft:
       "Every line has already been changed once. There is nothing left to change here.",
