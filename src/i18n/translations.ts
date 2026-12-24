@@ -665,9 +665,11 @@ const en = {
     colHanded: "Handed over",
     colStatus: "Status",
     colDelivery: "Delivery fee",
-    // The order's total less our commission, then the commission: the two
-    // add up to what the customer paid.
-    colWithoutCommission: "Order (without commission)",
+    // What the customer paid, delivery included, less our commission; with
+    // the commission next to it the two add up to what the customer paid.
+    // Named so it is not read as the order's value: $14 + $3 delivery − $1.40
+    // shows 15.60, which "Order (without commission)" made look wrong.
+    colWithoutCommission: "Paid − commission",
     colCommission: "Our commission",
     // What the driver hands in to us: our commission plus the delivery fee the
     // customer paid — none on a free delivery.
