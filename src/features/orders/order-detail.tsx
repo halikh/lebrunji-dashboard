@@ -355,9 +355,11 @@ function StoreLines({
                 )}
                 {changed && (
                   <Badge tone="danger" className="w-fit">
-                    {gone
-                      ? t("amend.outOfStock")
-                      : t("amend.short", { count: unitLabel(line, coming) })}
+                    {line.amendmentReason === "replaced"
+                      ? t("amend.replacedBy")
+                      : gone
+                        ? t("amend.outOfStock")
+                        : t("amend.short", { count: unitLabel(line, coming) })}
                   </Badge>
                 )}
                 {line.amendmentReason === "added" && (
@@ -368,11 +370,15 @@ function StoreLines({
                 )}
                 {line.amendmentReason === "substitute" && (
                   <Badge className="w-fit">
-                    {t("amend.substituteFor", {
-                      name:
-                        lines.find((one) => one.id === line.replacesLineId)
-                          ?.name ?? "",
-                    })}
+                    {lines.find((one) => one.id === line.replacesLineId)
+                      ?.menuItemId === line.menuItemId
+                      ? // The same dish made another way — "Change choices".
+                        t("amend.choicesChanged")
+                      : t("amend.substituteFor", {
+                          name:
+                            lines.find((one) => one.id === line.replacesLineId)
+                              ?.name ?? "",
+                        })}
                   </Badge>
                 )}
               </div>
